@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}K-1 Tracker{% endblock %}</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 60rem; margin: 0 auto; padding: 1rem; color: #1a1a1a; }
+  .banner { background: #fff4d6; border: 1px solid #e0c067; padding: .6rem .9rem; border-radius: 6px; font-size: .9rem; }
+</style>
+</head>
+<body>
+<div class="banner" role="note">
+  This tool is an organizing aid, not legal advice. It can miss errors. Confirm against current
+  USCIS and State Department instructions, or consult an immigration attorney.
+</div>
+{% block content %}{% endblock %}
+</body>
+</html>
