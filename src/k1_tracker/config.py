@@ -39,3 +39,15 @@ def harden_process() -> None:
     tmp.mkdir(exist_ok=True)
     tmp.chmod(0o700)
     tempfile.tempdir = str(tmp)
+
+
+def sweep_tmp() -> int:
+    """Delete leftover upload/OCR spool files (plaintext) from a previous run that did not exit cleanly."""
+    tmp = settings.data_dir / "tmp"
+    n = 0
+    if tmp.is_dir():
+        for f in tmp.iterdir():
+            if f.is_file() and not f.is_symlink():
+                f.unlink()
+                n += 1
+    return n

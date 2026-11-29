@@ -102,7 +102,7 @@ def check_i129f(ex: Extraction, facts: CaseFacts, ident: Identity, current_editi
                           "Check uscis.gov/i-129f for whether the older edition is still accepted.",
                           Citation(source="uscis-i129f-form", ref="Form edition")))
         else:
-            out.append(_f("doc.edition", "ok", f"Form edition {ex.form_edition} matches the current edition on file."))
+            out.append(_f("doc.edition", "ok", f"Form edition {ex.form_edition} matches the edition in the saved knowledge base. Check uscis.gov/i-129f for anything newer."))
     for key, label in I129F_REQUIRED.items():
         if not ex.fields.get(key, "").strip():
             out.append(_f("doc.required_blank", "warn", f"{label} is blank."))
@@ -142,7 +142,7 @@ def check_photo(ex: Extraction, facts: CaseFacts, today: date) -> list[Finding]:
         elif age < 0:
             out.append(_f("doc.photo_date", "info", "The photo's embedded date is after the filing date you entered; check the dates."))
         else:
-            out.append(_f("doc.photo_date", "ok", f"The photo's embedded date is {age} days before filing (limit 30).", I129F))
+            out.append(_f("doc.photo_date", "ok", f"The photo's embedded date is {age} days before filing (limit 30). This metadata can be edited or missing, so confirm when it was taken.", I129F))
     else:
         out.append(_f("doc.photo_date", "info", "No date is embedded in this photo, so the 30-day rule cannot be checked. Confirm when it was taken.", I129F))
     out.append(_f("doc.photo_manual", "info", "Background, head size and framing are not checked here. Compare against the instructions before printing."))
@@ -167,7 +167,7 @@ def check_document(doc_type: str, ex: Extraction, facts: CaseFacts, ident: Ident
     if kws and ex.text.strip() and not any(k in ex.text.lower() for k in kws):
         out.append(_f("doc.type_mismatch", "warn", f"This does not look like '{DOC_TYPES.get(doc_type, doc_type)}' (none of the expected words were found). Check that you chose the right slot."))
     if not out:
-        out.append(_f("doc.basic", "ok", "The file is readable. Run the AI review for content checks."))
+        out.append(_f("doc.basic", "info", "The file is readable. This is not a content check; run the AI review or read it yourself."))
     return out
 
 

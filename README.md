@@ -43,7 +43,7 @@ Tesseract is needed for scanned documents (`brew install tesseract`).
 If the Keychain item is lost, encrypted data cannot be read and the app will refuse to create a new key.
 Back up the key once: `uv run python -m k1_tracker.secrets export-key` (store it somewhere safe, offline).
 Restore with `... import-key <key>`. Also keep Time Machine or FileVault on: the SQLite file holds hashes,
-document types and sizes in the clear (names, dates, filenames and extracted text are encrypted).
+document types, roles, sizes and timestamps in the clear (names, dates, filenames and extracted text are encrypted).
 
 ## Knowledge base
 

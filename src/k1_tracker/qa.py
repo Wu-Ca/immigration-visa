@@ -135,7 +135,7 @@ def prepare_qa(question: str, embed=None, now: float | None = None) -> review.Pr
                                    "origin": h["origin"], "age_days": h["age_days"], "stale": h["stale"]})
     prep = review.Prepared(
         kind="qa", sources=list(seen.values()), doc_id=0, body=body, sha256=digest,
-        est_tokens=len(json.dumps(body)) // 4, redactions=kinds, req_ids=[], source_keys=list(seen),
+        identity_fp=review.identity_fingerprint(), est_tokens=len(json.dumps(body)) // 4, redactions=kinds, req_ids=[], source_keys=list(seen),
         token_map=red.token_to_value, expires=(now or time.time()) + review.PREPARED_TTL)
     review.register(prep, now)
     return prep
@@ -163,5 +163,6 @@ def send_qa(digest: str, transport=None) -> tuple[QAAnswer, review.Prepared]:
         raise llm.LLMError("This preview expired. Ask again to see exactly what would be sent.")
     if llm.payload_hash(prep.body) != digest:
         raise llm.LLMError("The prepared request changed; nothing was sent.")
+    review.check_still_valid(prep)
     res = llm.send(prep.body, purpose="qa", transport=transport)
     return parse_answer(res["content"], prep), prep

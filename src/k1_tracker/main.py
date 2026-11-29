@@ -4,13 +4,14 @@ from datetime import date
 from pathlib import Path
 from typing import Annotated
 
+from cryptography.fernet import InvalidToken
 from fastapi import FastAPI, File, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 from . import audit, cases, documents, engine, identity, llm, qa, review
 from .checks import DOC_TYPES
-from .config import harden_process, settings
+from .config import harden_process, settings, sweep_tmp
 from .db import init_db
 from .extract import MAX_BYTES
 from .secrets import KeyLostError
@@ -21,6 +22,7 @@ templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     harden_process()
+    sweep_tmp()
     init_db()
     documents.sweep_orphans()
     audit.log("app_start")
@@ -57,6 +59,8 @@ async def local_only_guard(request: Request, call_next):
     """Defend a no-login local app against DNS rebinding, cross-site posts and oversized bodies."""
     if request.headers.get("host", "") not in _allowed_hosts():
         return PlainTextResponse("Forbidden host", status_code=403)
+    if request.headers.get("sec-fetch-site") in ("cross-site", "same-site"):
+        return PlainTextResponse("Cross-site request blocked", status_code=403)   # any method, incl. GET
     if request.method not in ("GET", "HEAD", "OPTIONS"):
         site = request.headers.get("sec-fetch-site")
         origin = request.headers.get("origin")
@@ -66,13 +70,22 @@ async def local_only_guard(request: Request, call_next):
             return PlainTextResponse("Cross-site request blocked", status_code=403)
         if origin is not None and origin not in _allowed_origins():
             return PlainTextResponse("Cross-origin request blocked", status_code=403)
+        if "content-length" not in request.headers:
+            return PlainTextResponse("Content-Length required", status_code=411)   # no unbounded chunked bodies
         try:
-            length = int(request.headers.get("content-length", "0"))
+            length = int(request.headers["content-length"])
         except ValueError:
             return PlainTextResponse("Bad Content-Length", status_code=400)
         if length > MAX_BODY:
             return PlainTextResponse("Request too large", status_code=413)
     return await call_next(request)
+
+
+@app.exception_handler(InvalidToken)
+async def wrong_key(_: Request, exc: InvalidToken):
+    return PlainTextResponse(
+        "Stored data could not be decrypted with the key in the Keychain. The key may have been replaced. "
+        "Restore your backup with: python -m k1_tracker.secrets import-key <key>. Nothing was changed.", status_code=500)
 
 
 @app.exception_handler(KeyLostError)
@@ -196,6 +209,7 @@ def review_send(request: Request, token: Annotated[str, Form()], confirm: Annota
 
 @app.post("/documents/{doc_id}/delete")
 def delete_document(doc_id: int):
+    review.purge(doc_id)
     documents.delete(doc_id)
     return RedirectResponse("/", status_code=303)
 

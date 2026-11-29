@@ -17,7 +17,9 @@ def get_facts() -> CaseFacts:
     try:
         return CaseFacts.model_validate(json.loads(vault_cipher().decrypt(raw.encode())))
     except InvalidToken:
-        return CaseFacts.model_validate_json(raw)  # legacy plaintext row; re-encrypted on next save
+        if raw.lstrip().startswith("{"):
+            return CaseFacts.model_validate_json(raw)  # legacy plaintext row; re-encrypted on next save
+        raise  # ciphertext that this key cannot open: surface it (the app shows a clear key message)
 
 
 def save_facts(facts: CaseFacts) -> None:

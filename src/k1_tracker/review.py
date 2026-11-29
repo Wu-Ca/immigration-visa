@@ -63,6 +63,7 @@ class AIReview(BaseModel):
 
 
 class Prepared(BaseModel):
+    identity_fp: str = ""          # fingerprint of names/hidden words used to redact this payload
     kind: str = "review"             # review | qa
     sources: list[dict] = []         # qa only: key/title/url/fetched_at of the passages sent
     doc_id: int
@@ -146,9 +147,33 @@ def prepare(doc_id: int, embed=None, now: float | None = None) -> Prepared:
         doc_id=doc_id, body=body, sha256=digest, est_tokens=len(json.dumps(body)) // 4,
         redactions=kinds, req_ids=[r["id"] for r in reqs], source_keys=[s["key"] for s in snips],
         token_map=red.token_to_value, expires=(now or time.time()) + PREPARED_TTL,
+        identity_fp=identity_fingerprint(),
     )
     register(prep, now)
     return prep
+
+
+def identity_fingerprint() -> str:
+    import hashlib
+
+    return hashlib.sha256(identity.get().model_dump_json().encode()).hexdigest()
+
+
+def purge(doc_id: int) -> int:
+    """Drop pending previews for a document (called when it is deleted)."""
+    with _lock:
+        dead = [k for k, v in _prepared.items() if v.kind == "review" and v.doc_id == doc_id]
+        for k in dead:
+            del _prepared[k]
+    return len(dead)
+
+
+def check_still_valid(prep: Prepared) -> None:
+    """A preview is only sendable while what it was built from is unchanged."""
+    if prep.identity_fp and prep.identity_fp != identity_fingerprint():
+        raise llm.LLMError("Your names or hidden words changed after this preview. Open the preview again.")
+    if prep.kind == "review" and not any(d["id"] == prep.doc_id for d in documents.list_documents()):
+        raise llm.LLMError("That document was deleted, so nothing was sent.")
 
 
 def register(prep: Prepared, now: float | None = None) -> None:
@@ -216,6 +241,7 @@ def send(digest: str, transport=None) -> AIReview:
         raise llm.LLMError("This preview expired. Open the review again to see exactly what would be sent.")
     if llm.payload_hash(prep.body) != digest:  # defence in depth: the bytes sent are the bytes previewed
         raise llm.LLMError("The prepared request changed; nothing was sent.")
+    check_still_valid(prep)
     res = llm.send(prep.body, purpose="document_review", transport=transport)
     review = parse_reply(res["content"], prep)
     review.model = prep.body["model"]
