@@ -8,7 +8,7 @@ from fastapi import FastAPI, File, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
-from . import audit, cases, documents, engine, identity, llm, review
+from . import audit, cases, documents, engine, identity, llm, qa, review
 from .checks import DOC_TYPES
 from .config import harden_process, settings
 from .db import init_db
@@ -40,6 +40,7 @@ NOTICES = {
     "invalid": "That document type or role is not valid.",
     "reviewed": "AI review saved below the document.",
 }
+CONFIRM_MSG = "Tick the box to confirm you read the text that will be sent. Nothing was sent."
 UPLOAD_ERRORS = {"bad_type": "bad_type", "too_big": "too_big", "empty": "empty"}
 
 
@@ -180,8 +181,10 @@ def review_preview(request: Request, doc_id: int):
 
 
 @app.post("/review/send")
-def review_send(request: Request, token: Annotated[str, Form()]):
+def review_send(request: Request, token: Annotated[str, Form()], confirm: Annotated[str, Form()] = ""):
     """Step 2 of 2: send only the prepared payload whose hash the user saw."""
+    if confirm != "yes":
+        return templates.TemplateResponse(request, "review.html", {"error": CONFIRM_MSG, "prep": None})
     try:
         review.send(token)
     except llm.LLMError as e:
@@ -212,6 +215,46 @@ async def update_identity(request: Request):
     identity.save(identity.Identity(petitioner=person("pet"), beneficiary=person("ben"), extra_terms=terms))
     audit.log("identity_updated")
     return RedirectResponse("/", status_code=303)
+
+
+@app.get("/ask", response_class=HTMLResponse)
+def ask_page(request: Request):
+    return templates.TemplateResponse(request, "ask.html", {"question": "", "hits": None, "answer": None, "error": None})
+
+
+@app.post("/ask/search", response_class=HTMLResponse)
+def ask_search(request: Request, question: Annotated[str, Form()]):
+    """Local-only search of the knowledge base. Nothing leaves this computer."""
+    try:
+        hits = qa.retrieve(question)
+        error = None
+    except llm.LLMError as e:
+        hits, error = None, str(e)
+    return templates.TemplateResponse(request, "ask.html", {
+        "question": question[: qa.MAX_QUESTION], "hits": hits, "answer": None, "error": error})
+
+
+@app.post("/ask/preview", response_class=HTMLResponse)
+def ask_preview(request: Request, question: Annotated[str, Form()]):
+    try:
+        prep = qa.prepare_qa(question)
+    except llm.LLMError as e:
+        return templates.TemplateResponse(request, "review.html", {"error": str(e), "prep": None})
+    return templates.TemplateResponse(request, "review.html", {
+        "prep": prep, "error": None, "messages": prep.body["messages"], "host": "openrouter.ai",
+        "model": prep.body["model"], "send_action": "/ask/send", "what": "question"})
+
+
+@app.post("/ask/send", response_class=HTMLResponse)
+def ask_send(request: Request, token: Annotated[str, Form()], confirm: Annotated[str, Form()] = ""):
+    if confirm != "yes":
+        return templates.TemplateResponse(request, "review.html", {"error": CONFIRM_MSG, "prep": None})
+    try:
+        answer, prep = qa.send_qa(token)
+    except llm.LLMError as e:
+        return templates.TemplateResponse(request, "review.html", {"error": str(e), "prep": None})
+    return templates.TemplateResponse(request, "ask.html", {
+        "question": "", "hits": None, "answer": answer, "sources": prep.sources, "error": None})
 
 
 @app.get("/health")

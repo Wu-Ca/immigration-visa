@@ -290,13 +290,13 @@ def test_send_route_end_to_end_and_csrf(doc, monkeypatch):
     monkeypatch.setattr(review, "_snippets", lambda *a, **k: [])
     c = TestClient(app, base_url=ORIGIN, headers={"Origin": ORIGIN})
     token = review.prepare(doc, embed=fake_embed).sha256
-    assert TestClient(app, base_url=ORIGIN).post("/review/send", data={"token": token}).status_code == 403
-    bad = c.post("/review/send", data={"token": "f" * 64})
+    assert TestClient(app, base_url=ORIGIN).post("/review/send", data={"token": token, "confirm": "yes"}).status_code == 403
+    bad = c.post("/review/send", data={"token": "f" * 64, "confirm": "yes"})
     assert bad.status_code == 200 and "expired" in bad.text
     real_client = httpx.Client
     h = reply([{"severity": "warn", "message": "Looks cut off"}])
     monkeypatch.setattr(llm.httpx, "Client", lambda *a, **k: real_client(*a, **{**k, "transport": httpx.MockTransport(h)}))
-    ok = c.post("/review/send", data={"token": token}, follow_redirects=True)
+    ok = c.post("/review/send", data={"token": token, "confirm": "yes"}, follow_redirects=True)
     assert "AI review saved" in ok.text and "Looks cut off" in ok.text and len(h.seen) == 1
 
 
@@ -321,3 +321,12 @@ def test_address_variants_redacted(addr):
 def test_phone_formats_redacted(phone):
     out = Redactor(identity.Identity()).text(f"call {phone} now")
     assert phone not in out and "[" in out
+
+
+@pytest.mark.parametrize("text", ["United States Citizenship", "Unit 12", "Apt 4B", "Suite 300", "Floor 3", "Fl 2B", "Flight home"])
+def test_unit_pattern_needs_a_unit_number_not_just_a_word_prefix(text):
+    out = Redactor(identity.Identity()).text(text)
+    if any(ch.isdigit() for ch in text):
+        assert "[UNIT_" in out or "[" in out
+    else:
+        assert out == text, out

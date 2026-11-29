@@ -52,7 +52,7 @@ GENERIC = [
         r"(?:\b\d{1,5}[A-Za-z]?\s+)?\b(?:Calle|Carrer|Carrera|Rue|Via|Viale|Rua|Avenida|Av\.|Strasse|Straße|Str\.|Platz|"
         r"Piazza|Plaza|Gasse|Weg)\s+(?:[\wÀ-ÿ'.-]+\s+){0,3}[\wÀ-ÿ'.-]+(?:\s*,?\s*\d{1,5}[A-Za-z]?)?\b", re.IGNORECASE)),
     ("ADDRESS", re.compile(r"\b[\wÀ-ÿ]+(?:strasse|straße|gasse|weg|platz)\s*\d{1,5}[A-Za-z]?\b", re.IGNORECASE)),
-    ("UNIT", re.compile(r"\b(?:Apt|Apartment|Unit|Suite|Ste|Fl|Floor)\.?\s*#?\s*[A-Za-z0-9-]+\b|#\s*\d+[A-Za-z]?\b",
+    ("UNIT", re.compile(r"\b(?:Apt|Apartment|Unit|Suite|Ste|Fl|Floor)\b\.?\s*#?\s*(?=[A-Za-z0-9-]*\d)[A-Za-z0-9-]+\b|#\s*\d+[A-Za-z]?\b",
                         re.IGNORECASE)),
     ("ZIP", re.compile(r"(?<![$\d,.])\b(?:\d{5}-\d{4}|(?:(?<=,\s)|(?<=\b[A-Z]{2}\s)|(?<=zip\s)|(?<=zip:\s)|(?<=zip code\s))\d{5})\b",
                       re.IGNORECASE)),

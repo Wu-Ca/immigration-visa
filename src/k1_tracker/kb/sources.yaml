@@ -78,3 +78,23 @@ sources:
     kind: html
     selector: "//div[@class='section']"
     expect: ["marriage broker"]
+  - key: uscis-g1055
+    url: https://www.uscis.gov/g-1055
+    title: USCIS - Form G-1055, Fee Schedule
+    kind: html
+    expect: ["fee"]
+  - key: uscis-i751
+    url: https://www.uscis.gov/i-751
+    title: USCIS - Form I-751, Petition to Remove Conditions on Residence
+    kind: html
+    expect: ["conditions"]
+  - key: uscis-i765
+    url: https://www.uscis.gov/i-765
+    title: USCIS - Form I-765, Application for Employment Authorization
+    kind: html
+    expect: ["employment authorization"]
+  - key: uscis-g1055-pdf
+    url: https://www.uscis.gov/sites/default/files/document/forms/g-1055.pdf
+    title: USCIS - Fee Schedule (G-1055 PDF)
+    kind: pdf
+    expect: ["I-129F"]

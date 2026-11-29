@@ -1,12 +1,19 @@
-"""CLI: python -m k1_tracker.kb [refresh|inbox|status|search <query>]"""
+"""CLI: python -m k1_tracker.kb [install-model|refresh|inbox|status|search <query>]"""
 import sys
 
 from . import ingest, store
 
 
 def main(argv: list[str]) -> int:
+    from ..config import harden_process
+
+    harden_process()  # owner-only files, same as the app
     cmd = argv[0] if argv else "status"
-    if cmd == "refresh":
+    if cmd == "install-model":
+        store.default_embedder(download=True)
+        print(f"Model installed in {store.model_dir()}")
+    elif cmd == "refresh":
+        store.default_embedder(download=True)  # refresh is an explicit user command, so downloading is allowed
         for k, v in ingest.refresh().items():
             print(f"{v:10} {k}")
     elif cmd == "inbox":

@@ -63,6 +63,8 @@ class AIReview(BaseModel):
 
 
 class Prepared(BaseModel):
+    kind: str = "review"             # review | qa
+    sources: list[dict] = []         # qa only: key/title/url/fetched_at of the passages sent
     doc_id: int
     body: dict
     sha256: str
@@ -139,22 +141,24 @@ def prepare(doc_id: int, embed=None, now: float | None = None) -> Prepared:
         raise llm.LLMError("Redaction could not remove every personal identifier, so nothing was sent.")
     body = llm.build_request([{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": user}])
     digest = llm.payload_hash(body)
-    kinds: dict[str, int] = {}
-    for tok in red.token_to_value:
-        kind = re.sub(r"_\d+\]$|\]$", "", tok.strip("[]"))
-        kinds[kind] = kinds.get(kind, 0) + 1
+    kinds = redaction_counts(red, user)
     prep = Prepared(
         doc_id=doc_id, body=body, sha256=digest, est_tokens=len(json.dumps(body)) // 4,
         redactions=kinds, req_ids=[r["id"] for r in reqs], source_keys=[s["key"] for s in snips],
         token_map=red.token_to_value, expires=(now or time.time()) + PREPARED_TTL,
     )
+    register(prep, now)
+    return prep
+
+
+def register(prep: Prepared, now: float | None = None) -> None:
+    """Remember a prepared request (in memory only) so exactly this payload can be sent once."""
     with _lock:
         for k in [k for k, v in _prepared.items() if v.expires < (now or time.time())]:
             del _prepared[k]
         if len(_prepared) >= 20:
             _prepared.pop(next(iter(_prepared)))
-        _prepared[digest] = prep
-    return prep
+        _prepared[prep.sha256] = prep
 
 
 def get_prepared(digest: str, now: float | None = None) -> Prepared | None:
@@ -164,11 +168,24 @@ def get_prepared(digest: str, now: float | None = None) -> Prepared | None:
         return p if p and p.expires >= (now or time.time()) else None
 
 
-def _take_prepared(digest: str, now: float | None = None) -> Prepared | None:
-    """Atomically consume a prepared request: a token can be used once, even under concurrent POSTs."""
+def take_prepared(digest: str, kind: str, now: float | None = None) -> Prepared | None:
+    """Atomically consume a prepared request of the given purpose. A token for another purpose is left untouched."""
     with _lock:
-        p = _prepared.pop(digest, None)
-    return p if p and p.expires >= (now or time.time()) else None
+        p = _prepared.get(digest)
+        if p is None or p.kind != kind:
+            return None
+        del _prepared[digest]
+    return p if p.expires >= (now or time.time()) else None
+
+
+def redaction_counts(red: Redactor, final_text: str) -> dict[str, int]:
+    """Count only the tokens that actually appear in what will be sent."""
+    kinds: dict[str, int] = {}
+    for tok in red.token_to_value:
+        if tok in final_text:
+            kind = re.sub(r"_\d+\]$|\]$", "", tok.strip("[]"))
+            kinds[kind] = kinds.get(kind, 0) + 1
+    return kinds
 
 
 def parse_reply(content: str, prep: Prepared) -> AIReview:
@@ -194,7 +211,7 @@ def parse_reply(content: str, prep: Prepared) -> AIReview:
 
 
 def send(digest: str, transport=None) -> AIReview:
-    prep = _take_prepared(digest)   # consumed up front: after any failure a fresh preview is required
+    prep = take_prepared(digest, "review")   # consumed up front; tokens are bound to the purpose previewed
     if prep is None:
         raise llm.LLMError("This preview expired. Open the review again to see exactly what would be sent.")
     if llm.payload_hash(prep.body) != digest:  # defence in depth: the bytes sent are the bytes previewed

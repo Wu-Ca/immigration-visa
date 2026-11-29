@@ -2,7 +2,7 @@
 {% block title %}AI review preview{% endblock %}
 {% block content %}
 <p><a href="/">&larr; Back</a></p>
-<h1>AI review</h1>
+<h1>{{ 'AI answer' if what == 'question' else 'AI review' }}</h1>
 {% if error %}
   <p role="alert" class="sev-error"><strong>{{ error }}</strong></p>
 {% else %}
@@ -25,8 +25,10 @@
     <h3>{{ m.role }}</h3>
     <pre style="white-space: pre-wrap; background:#f4f4f4; padding:.7rem; max-height: 28rem; overflow:auto;">{{ m.content }}</pre>
   {% endfor %}
-  <form method="post" action="/review/send">
+  <form method="post" action="{{ send_action or '/review/send' }}">
     <input type="hidden" name="token" value="{{ prep.sha256 }}">
+    <p><label><input type="checkbox" name="confirm" value="yes" required>
+      I read the text above and it contains nothing personal that I do not want to send.</label></p>
     <button type="submit">Send to {{ host }}</button> <a href="/">Cancel</a>
   </form>
 {% endif %}

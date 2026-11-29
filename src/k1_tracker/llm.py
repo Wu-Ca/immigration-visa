@@ -36,6 +36,18 @@ def _check_endpoint() -> str:
     return CANONICAL_BASE
 
 
+def _check_daily_cap() -> None:
+    """Hard stop on paid calls per UTC day, so a stray local process cannot run up the bill."""
+    from .db import connect
+
+    with connect() as conn:
+        used = conn.execute(
+            "SELECT count(*) FROM audit_log WHERE event = 'llm_request' AND ts >= strftime('%Y-%m-%dT00:00:00Z','now')"
+        ).fetchone()[0]
+    if used >= settings.max_llm_calls_per_day:
+        raise LLMError(f"Daily limit of {settings.max_llm_calls_per_day} AI calls reached. It resets at midnight UTC.")
+
+
 def payload_hash(body: dict) -> str:
     return hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
@@ -58,6 +70,7 @@ def send(body: dict, purpose: str, transport: httpx.BaseTransport | None = None)
     key = get_openrouter_key()
     if not key:
         raise LLMError("No OpenRouter key found in the macOS Keychain (service 'k1-tracker-openrouter').")
+    _check_daily_cap()
     digest = payload_hash(body)
     size = len(json.dumps(body))
     audit.log("llm_request", f"purpose={purpose} model={body.get('model')} bytes={size} sha256={digest[:16]}")

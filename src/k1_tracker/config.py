@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     data_dir: Path = ROOT / "data"
     openrouter_model: str = "anthropic/claude-sonnet-5.5"  # verified against OpenRouter in phase 5
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
+    max_llm_calls_per_day: int = 100
     keychain_service: str = "k1-tracker-openrouter"
 
     @property

@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Ask a question{% endblock %}
+{% block content %}
+<h1>Ask about the K-1 process</h1>
+<p>Answers come from official sources saved on this computer (USCIS, the Code of Federal Regulations, the U.S. Code).
+Searching is local and sends nothing. You can optionally ask the AI to write a short answer from the passages, after a preview.</p>
+<p><strong>Do not type names, places, birth dates or other personal details in your question.</strong>
+General wording works best, for example "How long do we have to marry after entry?"</p>
+<form method="post" action="/ask/search">
+  <label>Your question <input name="question" maxlength="500" value="{{ question }}" size="70" required></label>
+  <button type="submit">Search sources</button>
+</form>
+
+{% if error %}<p role="alert" class="sev-error"><strong>{{ error }}</strong></p>{% endif %}
+
+{% if answer %}
+<section aria-labelledby="ans">
+  <h2 id="ans">AI answer <small>(generated from the passages below; can be wrong)</small></h2>
+  {% if not answer.covered %}<p class="sev-warn"><strong>The sources do not fully cover this question.</strong></p>{% endif %}
+  <p style="white-space: pre-wrap">{{ answer.answer }}</p>
+  {% if answer.caveats %}<p><em>{{ answer.caveats }}</em></p>{% endif %}
+  {% if answer.citations %}<p>Sources cited:
+    {% for k in answer.citations %}{% for s in sources if s.key == k %}
+      <br>{{ s.title }}, retrieved {{ s.fetched_at[:10] }}{% if s.stale %} <strong class="sev-warn">(older than 30 days; re-check the live page)</strong>{% endif %}{% if s.origin == 'manual' %} (saved by hand){% endif %} &ndash; <code>{{ s.url }}</code>
+    {% endfor %}{% endfor %}</p>{% endif %}
+  <p><small>Not legal advice. Confirm against the current official page before acting.</small></p>
+</section>
+{% endif %}
+
+{% if hits is not none %}
+<section aria-labelledby="hits">
+  <h2 id="hits">Passages from the sources</h2>
+  {% if not hits %}<p>No saved passage is close enough to this question. The knowledge base may not cover it; check uscis.gov or an attorney.</p>
+  {% else %}
+  {% for h in hits %}
+  <article>
+    <h3>{{ h.title }}</h3>
+    <p><small>Retrieved {{ h.fetched_at[:10] }} ({{ h.age_days }} days ago){% if h.stale %} <strong class="sev-warn">&ndash; older than 30 days; re-check the live page</strong>{% endif %}
+      &middot; <code>{{ h.url }}</code></small></p>
+    <p style="white-space: pre-wrap">{{ h.text }}</p>
+  </article>
+  {% endfor %}
+  <form method="post" action="/ask/preview">
+    <input type="hidden" name="question" value="{{ question }}">
+    <button type="submit">Ask AI to answer from these passages&hellip;</button>
+    <small>You will see exactly what is sent before anything leaves this computer.</small>
+  </form>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

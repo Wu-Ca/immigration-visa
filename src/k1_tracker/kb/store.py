@@ -32,14 +32,36 @@ CREATE VIRTUAL TABLE IF NOT EXISTS kb_vec USING vec0(embedding float[{DIM}] dist
 """
 
 _embedder_singleton = None
+MODEL_NAME = "BAAI/bge-small-en-v1.5"
 
 
-def default_embedder() -> Embedder:
+class EmbedderUnavailable(RuntimeError):
+    """The local embedding model is not installed. Run: python -m k1_tracker.kb install-model"""
+
+
+def model_dir():
+    from ..config import settings
+
+    return settings.data_dir / "models"
+
+
+def default_embedder(download: bool = False) -> Embedder:
+    """Local ONNX embedder. The app never downloads on its own: `download=True` is only used by the explicit
+    install command, so searching is guaranteed offline."""
     global _embedder_singleton
     if _embedder_singleton is None:
         from fastembed import TextEmbedding
 
-        model = TextEmbedding("BAAI/bge-small-en-v1.5")
+        model_dir().mkdir(parents=True, exist_ok=True)
+        try:
+            model = TextEmbedding(MODEL_NAME, cache_dir=str(model_dir()), local_files_only=not download)
+        except Exception as e:
+            if download:
+                raise
+            raise EmbedderUnavailable(
+                "The local search model is not installed yet. Run once in a terminal: "
+                "python -m k1_tracker.kb install-model"
+            ) from e
         _embedder_singleton = lambda texts: [v.tolist() for v in model.embed(list(texts))]
     return _embedder_singleton
 
@@ -118,3 +140,22 @@ def list_sources() -> list[dict]:
     with connect() as conn:
         return [dict(r) for r in conn.execute(
             "SELECT key, title, url, fetched_at, origin, sha256 FROM kb_source ORDER BY key")]
+
+
+def lexical_search(term: str, query_vec: Sequence[float] | None = None, limit: int = 3) -> list[dict]:
+    """Exact-substring matches (case-insensitive) for identifiers such as form numbers that embeddings blur.
+    Candidates are ranked by semantic distance to the question when a query vector is given."""
+    like = "%" + term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+    with connect() as conn:
+        _load_vec(conn)
+        qv = _pack(query_vec) if query_vec is not None else None
+        rows = conn.execute(
+            """
+            SELECT c.text, c.ord, s.key, s.title, s.url, s.fetched_at, s.origin,
+                   CASE WHEN ? IS NULL THEN 0.0 ELSE vec_distance_cosine(v.embedding, ?) END AS distance
+            FROM kb_chunk c JOIN kb_source s ON s.id = c.source_id JOIN kb_vec v ON v.rowid = c.id
+            WHERE c.text LIKE ? ESCAPE '\\' ORDER BY distance, length(c.text) LIMIT ?
+            """,
+            (qv, qv, like, limit),
+        ).fetchall()
+        return [{**dict(r), "literal": True} for r in rows]
