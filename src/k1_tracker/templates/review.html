@@ -1,35 +1,48 @@
 {% extends "base.html" %}
+{% from "_ui.html" import icon %}
 {% block title %}AI review preview{% endblock %}
+{% block head %}
+<a class="back" href="/">{{ icon('back') }}Back</a>
+<div class="page-head"><h1>{{ 'AI answer' if what == 'question' else 'AI review' }}</h1></div>
+{% endblock %}
 {% block content %}
-<p><a href="/">&larr; Back</a></p>
-<h1>{{ 'AI answer' if what == 'question' else 'AI review' }}</h1>
 {% if error %}
-  <p role="alert" class="sev-error"><strong>{{ error }}</strong></p>
+  <p class="alert sev-error" role="alert" style="margin-top:24px">{{ error }}</p>
 {% else %}
-  <div class="banner">
-    <strong>Nothing has been sent yet.</strong> If you continue, the text below leaves this computer and goes to
+  <div class="callout" style="margin-top:24px">
+    <p><strong>Nothing has been sent yet.</strong> If you continue, the text below leaves this computer and goes to
     <strong>{{ host }}</strong> (OpenRouter), which routes it to <strong>{{ model }}</strong>. The request asks OpenRouter to use only
     providers that declare they do not store or train on prompts. That is a request, not a guarantee, and OpenRouter itself receives the text.
-    About {{ prep.est_tokens }} tokens. The reply is saved on this computer, encrypted.
+    About {{ prep.est_tokens }} tokens. The reply is saved on this computer, encrypted.</p>
   </div>
-  <h2>Personal information replaced before sending</h2>
-  {% if prep.redactions %}
-  <ul>{% for k, n in prep.redactions.items() %}<li>{{ k|replace('_',' ')|lower }}: {{ n }} item{{ 's' if n != 1 }}</li>{% endfor %}</ul>
-  {% else %}<p>No identifiers were detected. Review the text below carefully before sending.</p>{% endif %}
-  <p><small>Replaced locally: the names and birth dates you entered, SSN and A-number patterns, passport and ID numbers, phone numbers,
-  emails, street addresses and ZIP codes, and sensitive form fields. Redaction is best effort. It can miss initials, transliterated or
-  letter-spaced names, foreign-format addresses, and anything unusual in a scan. <strong>Read the text below and cancel if you see anything personal.</strong>
-  Add words to always hide (cities, employers, relatives) in the names section of the main page. Filenames are never sent.</small></p>
-  <h2>Exactly what will be sent</h2>
-  {% for m in messages %}
-    <h3>{{ m.role }}</h3>
-    <pre style="white-space: pre-wrap; background:#f4f4f4; padding:.7rem; max-height: 28rem; overflow:auto;">{{ m.content }}</pre>
-  {% endfor %}
-  <form method="post" action="{{ send_action or '/review/send' }}">
+
+  <section>
+    <header><h2>Personal information replaced before sending</h2></header>
+    {% if prep.redactions %}
+    <ul class="bullets">{% for k, n in prep.redactions.items() %}<li>{{ k|replace('_',' ')|lower }}: {{ n }} item{{ 's' if n != 1 }}</li>{% endfor %}</ul>
+    {% else %}<p>No identifiers were detected. Review the text below carefully before sending.</p>{% endif %}
+    <p class="hint">Replaced locally: the names and birth dates you entered, SSN and A-number patterns, passport and ID numbers, phone numbers,
+    emails, street addresses and ZIP codes, and sensitive form fields. Redaction is best effort. It can miss initials, transliterated or
+    letter-spaced names, foreign-format addresses, and anything unusual in a scan. <strong>Read the text below and cancel if you see anything personal.</strong>
+    Add words to always hide (cities, employers, relatives) in the names section of the main page. Filenames are never sent.</p>
+  </section>
+
+  <section>
+    <header><h2>Exactly what will be sent</h2></header>
+    {% for m in messages %}
+      <h3 style="margin-top:16px">{{ m.role|capitalize }}</h3>
+      <pre class="payload">{{ m.content }}</pre>
+    {% endfor %}
+  </section>
+
+  <form method="post" action="{{ send_action or '/review/send' }}" class="card" style="margin-top:32px">
     <input type="hidden" name="token" value="{{ prep.sha256 }}">
-    <p><label><input type="checkbox" name="confirm" value="yes" required>
-      I read the text above and it contains nothing personal that I do not want to send.</label></p>
-    <button type="submit">Send to {{ host }}</button> <a href="/">Cancel</a>
+    <label class="check-label"><input type="checkbox" name="confirm" value="yes" required>
+      I read the text above and it contains nothing personal that I do not want to send.</label>
+    <div class="form-actions">
+      <button class="btn" type="submit">Send to {{ host }}</button>
+      <a class="btn secondary" href="/">Cancel</a>
+    </div>
   </form>
 {% endif %}
 {% endblock %}

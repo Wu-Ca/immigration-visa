@@ -38,6 +38,26 @@ uv run k1-tracker                              # then open http://127.0.0.1:8765
 
 Tesseract is needed for scanned documents (`brew install tesseract`).
 
+## Using it on another laptop
+
+The code lives in this private GitHub repo. Your case data does not: `data/` is git-ignored on purpose, and the
+encryption key lives in each Mac's Keychain, so the repo alone never exposes it.
+
+```bash
+git clone https://github.com/Wu-Ca/immigration-visa.git "Immigration Visa"
+cd "Immigration Visa"
+# then follow Setup above (uv sync, Keychain key for OpenRouter, install-model, kb refresh)
+```
+
+To continue the same case on the new laptop, move your data over a private channel (AirDrop or an encrypted drive),
+never through git:
+
+1. On the old Mac: `uv run python -m k1_tracker.secrets export-key` and copy the `data/` folder
+   (skip `data/models`, it is re-downloaded by `install-model`).
+2. On the new Mac: put the folder at `data/`, then `uv run python -m k1_tracker.secrets import-key <key>`.
+
+Only one laptop should write to the case at a time; the app has no sync.
+
 ## Back up your encryption key
 
 If the Keychain item is lost, encrypted data cannot be read and the app will refuse to create a new key.

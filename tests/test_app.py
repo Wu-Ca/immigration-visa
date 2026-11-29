@@ -88,7 +88,37 @@ def test_checklist_marks_uploaded_item_and_pages_render():
         home = c.get("/").text
         assert 'aria-label="document uploaded"' in home and "does not mean the document is correct" in home
         src = c.get("/sources")
-        assert src.status_code == 200 and "travel.state.gov" in src.text and "not saved" in src.text
+        assert src.status_code == 200 and "travel.state.gov" in src.text and "Not saved" in src.text
         act = c.get("/activity")
         assert act.status_code == 200 and "document_uploaded" in act.text
         assert "sk-or" not in act.text and "id.png" not in act.text
+
+
+def test_pdf_export_names_are_opt_in():
+    import io
+
+    from pypdf import PdfReader
+
+    from k1_tracker import identity
+    from k1_tracker.main import app as app_
+
+    identity.save(identity.Identity(
+        petitioner=identity.Person(family_name="Zzyzxson", given_name="Quillan", middle_name="", dob="1990-01-02"),
+        beneficiary=identity.Person(family_name="Wexford", given_name="Marisol", middle_name="", dob="1992-03-04"),
+        extra_terms=["Springfield"]))
+
+    def text(url):
+        r = c.get(url)
+        assert r.status_code == 200 and r.headers["content-type"] == "application/pdf"
+        return "".join(p.extract_text() for p in PdfReader(io.BytesIO(r.content)).pages)
+
+    with TestClient(app_, base_url="http://127.0.0.1:8765") as c:
+        plain = text("/export.pdf")
+        assert "Zzyzxson" not in plain and "1990-01-02" not in plain and "not included" in plain
+        full = text("/export.pdf?names=1")
+        assert "Quillan" in full and "Zzyzxson" in full and "1992-03-04" in full and "Springfield" not in full
+        from k1_tracker.db import connect
+
+        with connect() as conn:
+            events = [r["event"] for r in conn.execute("SELECT event FROM audit_log")]
+        assert "pdf_exported" in events and "pdf_exported_with_names" in events

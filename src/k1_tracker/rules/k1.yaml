@@ -27,12 +27,14 @@ requirements:
   - id: i129f.form
     stage: i129f
     title: Completed and signed Form I-129F
+    links: [{label: "Form I-129F (PDF)", url: "https://www.uscis.gov/sites/default/files/document/forms/i-129f.pdf"}, {label: "Instructions (PDF)", url: "https://www.uscis.gov/sites/default/files/document/forms/i-129finstr.pdf"}]
     detail: USCIS rejects a petition that is not signed. Check uscis.gov/i-129f for the current edition before filing.
     cite: {source: uscis-i129f-instructions, ref: "Filing instructions"}
     verified: true
   - id: i129f.fee
     stage: i129f
     title: Filing fee as listed on Form G-1055
+    links: [{label: "Form G-1055 fee schedule (PDF)", url: "https://www.uscis.gov/sites/default/files/document/forms/g-1055.pdf"}]
     detail: Fee amounts change; check Form G-1055 at filing time.
     cite: {source: uscis-i129f-instructions, ref: "Filing Fee"}
     verified: true
@@ -124,6 +126,7 @@ requirements:
   - id: consular.ds160
     stage: consular
     title: DS-160 online visa application confirmation
+    links: [{label: "DS-160 online application", url: "https://ceac.state.gov/genniv/"}]
     detail: Not confirmed in the ingested sources. Check the embassy's instructions, or import the travel.state.gov K-1 page.
     doc_types: [ds160_confirmation]
     cite: {source: null, ref: "State Department page not ingested"}
@@ -137,6 +140,7 @@ requirements:
   - id: consular.i134
     stage: consular
     title: Form I-134 Declaration of Financial Support, if the embassy requests it
+    links: [{label: "Form I-134 (PDF)", url: "https://www.uscis.gov/sites/default/files/document/forms/i-134.pdf"}, {label: "Instructions (PDF)", url: "https://www.uscis.gov/sites/default/files/document/forms/i-134instr.pdf"}]
     detail: USCIS describes I-134 as proof of financial support for a temporary stay. Whether and how it applies to your embassy is not confirmed in the ingested sources.
     doc_types: [i134]
     cite: {source: uscis-i134-instructions, ref: "Purpose of Form I-134"}
@@ -145,6 +149,7 @@ requirements:
   - id: adjustment.i485
     stage: adjustment
     title: File Form I-485 after the marriage
+    links: [{label: "Form I-485 and instructions", url: "https://www.uscis.gov/i-485"}]
     detail: USCIS says to file as soon as possible after marrying the petitioner.
     cite: {source: uscis-k1-process-guide, ref: "Step 4"}
     verified: true
@@ -174,12 +179,14 @@ requirements:
   - id: adjustment.passport_pages
     stage: adjustment
     title: Passport page with the K-1 visa and page with the admission stamp, plus Form I-94 (copies)
+    links: [{label: "Get your I-94 record", url: "https://i94.cbp.dhs.gov/"}]
     doc_types: [passport_visa_page, i94]
     cite: {source: uscis-k1-green-card, ref: "What to Submit"}
     verified: true
   - id: adjustment.i864
     stage: adjustment
     title: Form I-864 or I-864EZ Affidavit of Support, if required
+    links: [{label: "Form I-864 and instructions", url: "https://www.uscis.gov/i-864"}]
     detail: USCIS lists it as "if required"; confirm whether it applies to you.
     doc_types: [i864]
     cite: {source: uscis-k1-green-card, ref: "What to Submit"}
@@ -187,6 +194,7 @@ requirements:
   - id: adjustment.i693
     stage: adjustment
     title: Form I-693 medical report, if required
+    links: [{label: "Form I-693 and instructions", url: "https://www.uscis.gov/i-693"}]
     detail: If required it must be submitted with the I-485.
     doc_types: [i693]
     cite: {source: uscis-k1-green-card, ref: "What to Submit"}
@@ -194,12 +202,14 @@ requirements:
   - id: adjustment.ead
     stage: adjustment
     title: Apply for work authorization if you want to work (K-1 holders must apply, with fee)
+    links: [{label: "Form I-765 and instructions", url: "https://www.uscis.gov/i-765"}]
     detail: A K-1 is authorized to work only after applying for an employment authorization document.
     cite: {source: ecfr-8cfr-214-2-k, ref: "214.2(k)(9)"}
     verified: true
   - id: conditions.i751
     stage: conditions
     title: File Form I-751 jointly with the U.S. citizen spouse within the 90 days before the conditional card expires
+    links: [{label: "Form I-751 and instructions", url: "https://www.uscis.gov/i-751"}]
     detail: A waiver of the joint-filing requirement may apply in some cases (see uscis.gov/i-751).
     cite: {source: uscis-k1-process-guide, ref: "Step 5"}
     verified: true

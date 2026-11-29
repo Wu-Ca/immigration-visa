@@ -1,4 +1,6 @@
 {% extends "base.html" %}
+{% from "_ui.html" import icon, sev, ref, findings as findings_list %}
+
 {% macro tri(name, label) %}
 <label>{{ label }}
   <select name="{{ name }}">
@@ -9,133 +11,217 @@
   </select>
 </label>
 {% endmacro %}
-{% macro dt(name, label) %}
-<label>{{ label }} <input type="date" name="{{ name }}" value="{{ facts[name] or '' }}"></label>
-{% endmacro %}
+
+{% block subnav %}
+<div class="subnav">
+  <a href="#findings">Findings</a>
+  <a href="#deadlines">Deadlines</a>
+  <a href="#case">Case details</a>
+  <a href="#identity">Names</a>
+  <a href="#documents">Documents</a>
+  <a href="#checklist">Checklist</a>
+</div>
+{% endblock %}
+
+{% block head %}
+<div class="page-head">
+  <div>
+    <h1>Case overview</h1>
+    <p class="lede">Checks your K-1 case against the rules, tracks deadlines and documents, and keeps everything on this computer.</p>
+  </div>
+  <form class="export" method="get" action="/export.pdf">
+    <button class="btn secondary" type="submit">{{ icon('download') }}Export PDF</button>
+    <label class="check-label small"><input type="checkbox" name="names" value="1">Include names and birth dates</label>
+  </form>
+</div>
+{% endblock %}
+
 {% block content %}
-<h1>K-1 Visa Tracker</h1>
+<div class="summary">
+  <div class="stat">
+    <div class="label">To resolve</div>
+    <div class="figure {{ 'is-error' if summary.errors else ('is-warn' if summary.warns else 'is-ok') }}">{{ summary.errors }}</div>
+    <div class="sub">{{ summary.errors }} error{{ 's' if summary.errors != 1 }}, {{ summary.warns }} warning{{ 's' if summary.warns != 1 }}</div>
+  </div>
+  <div class="stat">
+    <div class="label">Next deadline</div>
+    {% if summary.next %}
+    <div class="figure {{ 'is-error' if summary.next.status == 'overdue' }}" style="font-size:20px">{{ summary.next.due }}</div>
+    <div class="sub">{{ summary.next.label }}{% if summary.next_days is not none %}, {% if summary.next_days < 0 %}{{ -summary.next_days }} days overdue{% elif summary.next_days == 0 %}today{% else %}in {{ summary.next_days }} days{% endif %}{% endif %}</div>
+    {% else %}
+    <div class="figure" style="font-size:20px">None yet</div>
+    <div class="sub">Appears once you enter approval, visa or admission dates</div>
+    {% endif %}
+  </div>
+  <div class="stat">
+    <div class="label">Checklist</div>
+    <div class="figure">{{ summary.check_done }} <span style="color:var(--text-3)">of {{ summary.check_total }}</span></div>
+    <div class="sub">items have a document uploaded</div>
+    <div class="bar"><i style="width: {{ summary.check_pct }}%"></i></div>
+  </div>
+</div>
 
-<section aria-labelledby="f-find">
-  <h2 id="f-find">Findings</h2>
-  {% if not findings %}<p>Enter your case details below to see checks.</p>{% endif %}
-  <ul class="findings">
-  {% for f in findings %}
-    <li class="sev-{{ f.severity }}"><strong>{{ f.severity|upper }}</strong> {{ f.message }}
-      {% if f.cite %}<small>[{{ f.cite.ref }}]</small>{% endif %}</li>
-  {% endfor %}
+<section id="findings" aria-labelledby="f-find">
+  <header>
+    <h2 id="f-find">Findings</h2>
+    <p class="hint">OK means no problem was found by these checks. It is not an approval or a guarantee.</p>
+  </header>
+  {% if not findings %}<p class="empty">Enter your case details below to see checks.</p>
+  {% else %}{{ findings_list(findings) }}{% endif %}
+</section>
+
+<section id="deadlines" aria-labelledby="f-dead">
+  <header><h2 id="f-dead">Deadlines</h2></header>
+  {% if not deadlines %}<p class="empty">Deadlines appear once you enter approval, visa or admission dates.</p>
+  {% else %}
+  <ul class="rows">
+    {% for d in deadlines %}
+    <li class="deadline">
+      <time datetime="{{ d.due }}">{{ d.due }}</time>
+      <span>{{ d.label }}<span class="basis">{{ d.basis }}{{ ref(d.cite) }}</span></span>
+      <span class="sev dl-{{ d.status }}">{{ d.status|replace('_',' ')|capitalize }}</span>
+    </li>
+    {% endfor %}
   </ul>
-  <p><small>"OK" means no problem was found by these checks. It is not an approval or a guarantee.</small></p>
+  {% endif %}
 </section>
 
-<section aria-labelledby="f-dead">
-  <h2 id="f-dead">Deadlines</h2>
-  {% if not deadlines %}<p>Deadlines appear once you enter approval, visa, or admission dates.</p>{% endif %}
-  <ul>
-  {% for d in deadlines %}
-    <li class="dl-{{ d.status }}"><strong>{{ d.due }}</strong> {{ d.label }} ({{ d.status|replace('_',' ') }})
-      <br><small>{{ d.basis }} [{{ d.cite.ref }}]</small></li>
-  {% endfor %}
-  </ul>
-</section>
-
-<section aria-labelledby="f-case">
-  <h2 id="f-case">Your case details</h2>
-  <form method="post" action="/facts" class="grid">
-    {{ tri('petitioner_us_citizen', 'Petitioner is a U.S. citizen') }}
-    {{ tri('free_to_marry', 'Both of you are legally free to marry') }}
-    {{ tri('intends_marry_within_90_days', 'Both intend to marry within 90 days of entry') }}
-    {{ tri('petitioner_previously_married', 'Petitioner previously married') }}
-    {{ tri('beneficiary_previously_married', 'Fiancé(e) previously married') }}
-    {{ tri('beneficiary_has_children', 'Fiancé(e) has children who will come too (K-2)') }}
-    {{ tri('names_differ_from_evidence', 'Anyone uses a different name than on the evidence') }}
-    {{ tri('used_imb', 'Met through an international marriage broker') }}
-    <label>Meeting exception claimed
-      <select name="meeting_exception">
-        {% for v, l in [('none','None'),('extreme_hardship','Extreme hardship'),('custom','Long-established custom')] %}
-        <option value="{{ v }}" {{ 'selected' if facts.meeting_exception == v }}>{{ l }}</option>{% endfor %}
-      </select></label>
-    <label>K petitions you filed for other people before
-      <input type="number" min="0" max="50" name="prior_k_petitions" value="{{ facts.prior_k_petitions }}"></label>
-    {{ dt('met_in_person_date', 'Last time you met in person') }}
-    {{ dt('last_approved_k_filing_date', 'Filing date of your last approved K petition') }}
-    {{ dt('i129f_filing_date', 'I-129F filing date') }}
-    {{ dt('i129f_approval_date', 'I-129F approval date') }}
-    {{ dt('visa_issue_date', 'K-1 visa issue date') }}
-    {{ dt('admission_date', 'Admission date (entered the U.S.)') }}
-    {{ dt('marriage_date', 'Marriage date') }}
-    {{ dt('i485_filing_date', 'I-485 filing date') }}
-    {{ dt('conditional_card_expiry', 'Conditional green card expiry') }}
-    <button type="submit">Save</button>
+<section id="case" aria-labelledby="f-case">
+  <header>
+    <h2 id="f-case">Your case details</h2>
+    <p class="hint">Answer what you know. Unknown is fine and nothing is flagged for it.</p>
+  </header>
+  <form method="post" action="/facts" class="card">
+    <h3 class="group-title">Eligibility</h3>
+    <div class="fields">
+      {% for name, label in tri_labels.items() %}{{ tri(name, label) }}{% endfor %}
+      <label>Meeting exception claimed
+        <select name="meeting_exception">
+          {% for v, l in meeting_labels.items() %}<option value="{{ v }}" {{ 'selected' if facts.meeting_exception == v }}>{{ l }}</option>{% endfor %}
+        </select></label>
+      <label>K petitions you filed for other people before
+        <input type="number" min="0" max="50" name="prior_k_petitions" value="{{ facts.prior_k_petitions }}"></label>
+    </div>
+    <h3 class="group-title">Key dates</h3>
+    <div class="fields">
+      {% for name, label in date_labels.items() %}
+      <label>{{ label }}<input type="date" name="{{ name }}" value="{{ facts[name] or '' }}"></label>
+      {% endfor %}
+    </div>
+    <div class="form-actions"><button class="btn" type="submit">Save case details</button></div>
   </form>
 </section>
 
-<section aria-labelledby="f-id">
-  <h2 id="f-id">Names and birth dates (for cross-checking documents)</h2>
-  <p><small>Stored encrypted on this computer. Used only to compare against your uploaded forms.</small></p>
-  <form method="post" action="/identity" class="grid">
-    <label>Petitioner family name <input name="pet_family" maxlength="80" value="{{ ident.petitioner.family_name }}"></label>
-    <label>Petitioner given name <input name="pet_given" maxlength="80" value="{{ ident.petitioner.given_name }}"></label>
-    <label>Petitioner middle name(s) <input name="pet_middle" maxlength="80" value="{{ ident.petitioner.middle_name }}"></label>
-    <label>Petitioner date of birth <input type="date" name="pet_dob" value="{{ ident.petitioner.dob }}"></label>
-    <label>Beneficiary family name <input name="ben_family" maxlength="80" value="{{ ident.beneficiary.family_name }}"></label>
-    <label>Beneficiary given name <input name="ben_given" maxlength="80" value="{{ ident.beneficiary.given_name }}"></label>
-    <label>Beneficiary middle name(s) <input name="ben_middle" maxlength="80" value="{{ ident.beneficiary.middle_name }}"></label>
-    <label>Beneficiary date of birth <input type="date" name="ben_dob" value="{{ ident.beneficiary.dob }}"></label>
-    <label>Other words to always hide before AI review (cities, employers, relatives' names; one per line)
-      <textarea name="extra_terms" rows="3" maxlength="2000">{{ ident.extra_terms|join('\n') }}</textarea></label>
-    <button type="submit">Save</button>
+<section id="identity" aria-labelledby="f-id">
+  <header>
+    <h2 id="f-id">Names and birth dates</h2>
+    <p class="hint">Stored encrypted on this computer. Used only to compare against your uploaded forms and to hide you before any AI review.</p>
+  </header>
+  <form method="post" action="/identity" class="card">
+    <h3 class="group-title">Petitioner</h3>
+    <div class="fields">
+      <label>Family name<input name="pet_family" maxlength="80" value="{{ ident.petitioner.family_name }}"></label>
+      <label>Given name<input name="pet_given" maxlength="80" value="{{ ident.petitioner.given_name }}"></label>
+      <label>Middle name(s)<input name="pet_middle" maxlength="80" value="{{ ident.petitioner.middle_name }}"></label>
+      <label>Date of birth<input type="date" name="pet_dob" value="{{ ident.petitioner.dob }}"></label>
+    </div>
+    <h3 class="group-title">Beneficiary</h3>
+    <div class="fields">
+      <label>Family name<input name="ben_family" maxlength="80" value="{{ ident.beneficiary.family_name }}"></label>
+      <label>Given name<input name="ben_given" maxlength="80" value="{{ ident.beneficiary.given_name }}"></label>
+      <label>Middle name(s)<input name="ben_middle" maxlength="80" value="{{ ident.beneficiary.middle_name }}"></label>
+      <label>Date of birth<input type="date" name="ben_dob" value="{{ ident.beneficiary.dob }}"></label>
+    </div>
+    <h3 class="group-title">Always hide before AI review</h3>
+    <div class="fields">
+      <label class="wide">Cities, employers, relatives' names; one per line
+        <textarea name="extra_terms" rows="3" maxlength="2000">{{ ident.extra_terms|join('\n') }}</textarea></label>
+    </div>
+    <div class="form-actions"><button class="btn" type="submit">Save names</button></div>
   </form>
 </section>
 
-<section aria-labelledby="f-docs">
-  <h2 id="f-docs">Documents</h2>
-  {% if notice %}<p role="status"><strong>{{ notice }}</strong></p>{% endif %}
-  <form method="post" action="/documents" enctype="multipart/form-data" class="grid">
-    <label>File (PDF, PNG or JPEG, up to 25 MB) <input type="file" name="file" accept=".pdf,.png,.jpg,.jpeg" required></label>
-    <label>Document type
-      <select name="doc_type">{% for k, v in doc_types.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
-    <label>Belongs to
-      <select name="role"><option value="none">Not specific</option><option value="petitioner">Petitioner</option><option value="beneficiary">Beneficiary</option></select></label>
-    <button type="submit">Upload and check</button>
+<section id="documents" aria-labelledby="f-docs">
+  <header>
+    <h2 id="f-docs">Documents</h2>
+    <p class="hint">Each upload is checked on this computer. PDF, PNG or JPEG, up to 25 MB.</p>
+  </header>
+  {% if notice %}<p class="status" role="status">{{ notice }}</p>{% endif %}
+  <form method="post" action="/documents" enctype="multipart/form-data" class="card upload">
+    <div class="fields">
+      <label class="wide">File<input type="file" name="file" accept=".pdf,.png,.jpg,.jpeg" required></label>
+      <label>Document type
+        <select name="doc_type">{% for k, v in doc_types.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+      <label>Belongs to
+        <select name="role"><option value="none">Not specific</option><option value="petitioner">Petitioner</option><option value="beneficiary">Beneficiary</option></select></label>
+    </div>
+    <div class="form-actions"><button class="btn" type="submit">Upload and check</button></div>
   </form>
+
   {% for d in docs %}
-  <article>
-    <h3>{{ doc_types.get(d.doc_type, d.doc_type) }} <small>({{ d.display_name }}, {{ d.kind }}, {{ (d.size / 1024)|round(0)|int }} KB)</small></h3>
-    <ul class="findings">
-      {% for f in d.findings %}<li class="sev-{{ f.severity }}"><strong>{{ f.severity|upper }}</strong> {{ f.message }}
-        {% if f.cite %}<small>[{{ f.cite.ref }}]</small>{% endif %}</li>{% endfor %}
-    </ul>
+  <article class="card doc">
+    <div class="doc-head">
+      <h3>{{ doc_types.get(d.doc_type, d.doc_type) }}</h3>
+      <span class="doc-meta">{{ d.display_name }} · {{ d.kind }} · {{ (d.size / 1024)|round(0)|int }} KB</span>
+    </div>
+    {% if d.findings %}{{ findings_list(d.findings) }}{% endif %}
     {% if d.ai %}
     <div class="ai">
-      <h4>AI review <small>({{ d.ai.model }}, {{ d.ai.created_at }}) – can be wrong; verify against the official instructions</small></h4>
+      <h4>AI review <small>{{ d.ai.model }}, {{ d.ai.created_at }}. Can be wrong; verify against the official instructions.</small></h4>
       <p>{{ d.ai.summary }}</p>
-      <ul class="findings">
-        {% for f in d.ai.findings %}<li class="sev-{{ f.severity }}"><strong>{{ f.severity|upper }}</strong> {{ f.message }}
-          {% if f.quote %}<br><small>“{{ f.quote }}”</small>{% endif %}
-          {% if f.source %}<small>[source: {{ f.source }}]</small>{% endif %}</li>{% endfor %}
+      <ul class="rows">
+        {% for f in d.ai.findings %}
+        <li class="finding">{{ sev(f.severity) }}<span>{{ f.message }}
+          {% if f.quote %}<span class="quote">“{{ f.quote }}”</span>{% endif %}
+          {% if f.source %}<span class="ref">{{ f.source }}</span>{% endif %}</span></li>
+        {% endfor %}
       </ul>
     </div>
     {% endif %}
-    <p><a href="/documents/{{ d.id }}/review">Run AI review…</a> (you will see exactly what is sent before anything leaves this computer)</p>
-    <form method="post" action="/documents/{{ d.id }}/delete"><button type="submit">Delete this document</button></form>
+    <div class="doc-actions">
+      <a class="btn secondary small" href="/documents/{{ d.id }}/review">Run AI review</a>
+      <form method="post" action="/documents/{{ d.id }}/delete"><button class="btn quiet danger small" type="submit">Delete</button></form>
+      <small>You see exactly what is sent before anything leaves this computer.</small>
+    </div>
   </article>
   {% endfor %}
 </section>
 
-<section aria-labelledby="f-check">
-  <h2 id="f-check">Checklist</h2>
-  <p><small>A check mark means a document was uploaded for that item. It does not mean the document is correct or sufficient.</small></p>
-  {% for s in stages %}{% if s['items'] %}
-  <h3>{{ s.title }}</h3>
-  <ul>
-    {% for r in s['items'] %}
-    {% set has = r.doc_types and (r.doc_types | select('in', uploaded) | list | length) > 0 %}
-    <li>{% if r.doc_types %}<span class="{{ 'done' if has else 'todo' }}" aria-label="{{ 'document uploaded' if has else 'no document uploaded yet' }}">{{ '&#10003;'|safe if has else '&#9744;'|safe }}</span>{% endif %} {{ r.title }}
-      {% if not r.verified %}<em class="unv">(unverified: confirm with the embassy)</em>{% endif %}
-      {% if r.applies == 'unknown' %}<em>(may apply, answer the questions above)</em>{% endif %}
-      {% if r.detail %}<br><small>{{ r.detail }}</small>{% endif %}
-    </li>{% endfor %}
-  </ul>
-  {% endif %}{% endfor %}
+<section id="checklist" aria-labelledby="f-check">
+  <header>
+    <h2 id="f-check">Checklist</h2>
+    <p class="hint">Work through the stages in order. A check means a document was uploaded for that item. It does not mean the document is correct or sufficient. Form links go to the official USCIS and State Department pages.</p>
+  </header>
+  <ol class="rail">
+  {% for s in stages if s['items'] %}
+    <li class="stage {{ 'complete' if s.total and s.done == s.total }}">
+      <span class="node" aria-hidden="true">{% if s.total and s.done == s.total %}{{ icon('check') }}{% else %}{{ loop.index }}{% endif %}</span>
+      <div class="stage-body">
+        <div class="stage-head">
+          <h3>{{ s.title }}</h3>
+          {% if s.total %}<span class="count">{{ s.done }} of {{ s.total }} uploaded</span>{% endif %}
+        </div>
+        <ul class="rows">
+          {% for r in s['items'] %}
+          {% set has = r.doc_types and (r.doc_types | select('in', uploaded) | list | length) > 0 %}
+          <li class="check-item">
+            <span class="tick {{ 'done' if has }}" role="img" aria-label="{{ 'document uploaded' if has else 'no document uploaded yet' }}">{% if has %}{{ icon('check') }}{% endif %}</span>
+            <span>{{ r.title }}
+              {% if not r.verified %}<span class="tag unv">Unverified, confirm with the embassy</span>{% endif %}
+              {% if r.applies == 'unknown' %}<span class="tag">May apply, answer the questions above</span>{% endif %}
+              {% if r.detail %}<small class="detail">{{ r.detail }}</small>{% endif %}
+              {% if r.links %}
+              <span class="links">
+                {% for l in r.links %}<a href="{{ l.url }}" target="_blank" rel="noopener noreferrer">{{ icon('download' if l.url.endswith('.pdf') else 'external') }}{{ l.label }}</a>{% endfor %}
+              </span>
+              {% endif %}
+            </span>
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+    </li>
+  {% endfor %}
+  </ol>
 </section>
 {% endblock %}

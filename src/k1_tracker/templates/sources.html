@@ -1,23 +1,41 @@
 {% extends "base.html" %}
-{% block title %}Knowledge base sources{% endblock %}
+{% block title %}Sources{% endblock %}
+{% block head %}
+<div class="page-head">
+  <div>
+    <h1>Knowledge base sources</h1>
+    <p class="lede">Saved on this computer from official pages. Answers and the AI review rely only on these. Refresh from a terminal with
+    <code>python -m k1_tracker.kb refresh</code>; it checks each site's robots.txt and waits between requests.</p>
+  </div>
+</div>
+{% endblock %}
 {% block content %}
-<h1>Knowledge base sources</h1>
-<p>Saved on this computer from official pages. Answers and the AI review rely only on these. Refresh from a terminal with
-<code>python -m k1_tracker.kb refresh</code>; it checks each site's robots.txt and waits between requests.</p>
-<table>
-  <tr><th>Source</th><th>Status</th><th>Retrieved</th></tr>
-  {% for r in rows %}
-  <tr>
-    <td>{{ r.title }}<br><small><code>{{ r.url }}</code></small></td>
-    <td>{% if r.have %}saved{% else %}<strong class="sev-warn">not saved</strong>{% endif %}</td>
-    <td>{% if r.have %}{{ r.have.fetched_at[:10] }} ({{ r.age }} days ago){% if r.stale %} <strong class="sev-warn">older than 30 days</strong>{% endif %}{% endif %}</td>
-  </tr>
-  {% endfor %}
-</table>
-<h2>Not covered</h2>
-<p>The State Department (travel.state.gov) blocks automated access, so its K-1 pages are not included. This means the
-consular-stage items in the checklist (DS-160, police certificates, medical exam details, I-134 requests) are marked
-<em>unverified</em>. To add them: in a browser, save the page as a PDF into <code>data/inbox/</code> (optionally with a
-<code>.url</code> file next to it holding the page address), then run <code>python -m k1_tracker.kb inbox</code>.</p>
-{% if manual %}<h3>Saved by hand</h3><ul>{% for m in manual %}<li>{{ m.title }} ({{ m.fetched_at[:10] }})</li>{% endfor %}</ul>{% endif %}
+<section>
+  <div class="card flush">
+    <table>
+      <thead><tr><th>Source</th><th>Status</th><th>Retrieved</th></tr></thead>
+      <tbody>
+      {% for r in rows %}
+      <tr>
+        <td>{{ r.title }}<br><small><code>{{ r.url }}</code></small></td>
+        <td>{% if r.have %}<span class="sev sev-ok">Saved</span>{% else %}<span class="sev sev-warn">Not saved</span>{% endif %}</td>
+        <td class="when">{% if r.have %}{{ r.have.fetched_at[:10] }}<br><small>{{ r.age }} days ago{% if r.stale %} · <span class="sev-warn">older than 30 days</span>{% endif %}</small>{% endif %}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section>
+  <header><h2>Not covered</h2></header>
+  <p>The State Department (travel.state.gov) blocks automated access, so its K-1 pages are not included. This means the
+  consular-stage items in the checklist (DS-160, police certificates, medical exam details, I-134 requests) are marked
+  <em>unverified</em>. To add them, save the page as a PDF into <code>data/inbox/</code> from a browser (optionally with a
+  <code>.url</code> file next to it holding the page address), then run <code>python -m k1_tracker.kb inbox</code>.</p>
+  {% if manual %}
+  <h3 class="group-title">Saved by hand</h3>
+  <ul class="bullets">{% for m in manual %}<li>{{ m.title }} <small>{{ m.fetched_at[:10] }}</small></li>{% endfor %}</ul>
+  {% endif %}
+</section>
 {% endblock %}

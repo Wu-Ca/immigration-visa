@@ -6,10 +6,16 @@ from typing import Annotated
 
 from cryptography.fernet import InvalidToken
 from fastapi import FastAPI, File, Form, Request, UploadFile
-from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
+from fastapi.responses import (
+    HTMLResponse,
+    PlainTextResponse,
+    RedirectResponse,
+    Response,
+)
+from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import audit, cases, documents, engine, identity, llm, qa, review
+from . import audit, cases, documents, engine, export, identity, llm, qa, review
 from .checks import DOC_TYPES
 from .config import harden_process, settings, sweep_tmp
 from .db import init_db
@@ -30,6 +36,7 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="K-1 Tracker", lifespan=lifespan, docs_url=None, redoc_url=None)
+app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
 
 
 MAX_BODY = MAX_BYTES + 1024 * 1024
@@ -129,26 +136,85 @@ def _date(v: str | None) -> date | None:
         return None
 
 
-@app.get("/", response_class=HTMLResponse)
-def index(request: Request):
+TRI_LABELS = {
+    "petitioner_us_citizen": "Petitioner is a U.S. citizen",
+    "free_to_marry": "Both of you are legally free to marry",
+    "intends_marry_within_90_days": "Both intend to marry within 90 days of entry",
+    "petitioner_previously_married": "Petitioner previously married",
+    "beneficiary_previously_married": "Fiancé(e) previously married",
+    "beneficiary_has_children": "Fiancé(e) has children who will come too (K-2)",
+    "names_differ_from_evidence": "Anyone uses a different name than on the evidence",
+    "used_imb": "Met through an international marriage broker",
+}
+DATE_LABELS = {
+    "met_in_person_date": "Last time you met in person",
+    "last_approved_k_filing_date": "Filing date of your last approved K petition",
+    "i129f_filing_date": "I-129F filing date",
+    "i129f_approval_date": "I-129F approval date",
+    "visa_issue_date": "K-1 visa issue date",
+    "admission_date": "Admission date (entered the U.S.)",
+    "marriage_date": "Marriage date",
+    "i485_filing_date": "I-485 filing date",
+    "conditional_card_expiry": "Conditional green card expiry",
+}
+MEETING_LABELS = {"none": "None", "extreme_hardship": "Extreme hardship", "custom": "Long-established custom"}
+
+
+def _case_context() -> dict:
+    """Everything the overview page and the PDF export both show, computed once per request."""
     facts = cases.get_facts()
     rules = engine.load_rules()
     docs = [{**d, "findings": documents.findings_for(d), "ai": review.latest_review(d["id"])}
             for d in documents.list_documents()]
     uploaded = {d["doc_type"] for d in docs}
-    return templates.TemplateResponse(request, "index.html", {
-        "uploaded": uploaded, "doc_labels": DOC_TYPES,
-        "docs": docs, "doc_types": DOC_TYPES, "ident": identity.get(),
+    findings = engine.evaluate(facts)
+    deadlines = engine.deadlines(facts)
+    stages = [{**s, "items": engine.checklist(facts, s["id"])} for s in rules["stages"]]
+    today = date.today()
+    for st in stages:
+        want = [r for r in st["items"] if r.get("doc_types")]
+        st["total"] = len(want)
+        st["done"] = sum(1 for r in want if any(t in uploaded for t in r["doc_types"]))
+    tracked = [r for s in stages for r in s["items"] if r.get("doc_types")]
+    done = sum(1 for r in tracked if any(t in uploaded for t in r["doc_types"]))
+    pending = sorted((d for d in deadlines if d.status != "advisory"), key=lambda d: d.due)
+    nxt = next((d for d in pending if d.status != "overdue"), None) or (pending[0] if pending else None)
+    summary = {
+        "errors": sum(1 for f in findings if f.severity == "error"),
+        "warns": sum(1 for f in findings if f.severity == "warn"),
+        "next": nxt, "next_days": (nxt.due - today).days if nxt else None,
+        "check_done": done, "check_total": len(tracked),
+        "check_pct": round(100 * done / len(tracked)) if tracked else 0,
+    }
+    return {
+        "today": today, "facts": facts, "docs": docs, "uploaded": uploaded, "findings": findings,
+        "deadlines": deadlines, "stages": stages, "summary": summary, "doc_types": DOC_TYPES,
+        "tri_labels": TRI_LABELS, "date_labels": DATE_LABELS, "meeting_labels": MEETING_LABELS,
+    }
+
+
+@app.get("/", response_class=HTMLResponse)
+def index(request: Request):
+    ctx = _case_context()
+    ctx.update({
+        "doc_labels": DOC_TYPES, "ident": identity.get(),
         "notice": NOTICES.get(request.query_params.get("n", ""), ""),
-        "facts": facts,
-        "findings": engine.evaluate(facts),
-        "deadlines": engine.deadlines(facts),
-        "stages": [
-            {**s, "items": engine.checklist(facts, s["id"])} for s in rules["stages"]
-        ],
-        "tri_fields": TRI_FIELDS,
-        "date_fields": DATE_FIELDS,
+        "tri_fields": TRI_FIELDS, "date_fields": DATE_FIELDS,
     })
+    return templates.TemplateResponse(request, "index.html", ctx)
+
+
+@app.get("/export.pdf")
+def export_pdf(names: str = ""):
+    """A structured PDF of the case, built locally. Names and birth dates are included only when the box is ticked."""
+    ctx = _case_context()
+    with_names = names == "1"
+    if with_names:
+        ctx["identity"] = identity.get()
+    data = export.build_pdf(ctx)
+    audit.log("pdf_exported_with_names" if with_names else "pdf_exported")
+    name = f"k1-case-summary-{date.today().isoformat()}.pdf"
+    return Response(data, media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 
 @app.post("/facts")
