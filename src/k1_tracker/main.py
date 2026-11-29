@@ -15,7 +15,7 @@ from fastapi.responses import (
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import audit, cases, documents, engine, export, identity, llm, qa, review
+from . import audit, cases, documents, engine, export, identity, llm, qa, review, sync
 from .checks import DOC_TYPES
 from .config import harden_process, settings, sweep_tmp
 from .db import init_db
@@ -32,10 +32,14 @@ async def lifespan(_: FastAPI):
     init_db()
     documents.sweep_orphans()
     audit.log("app_start")
+    sync.start()
     yield
+    sync.stop()
 
 
 app = FastAPI(title="K-1 Tracker", lifespan=lifespan, docs_url=None, redoc_url=None)
+templates.env.globals["sync_label"] = sync.label
+templates.env.globals["sync_status"] = sync.status
 app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
 
 
@@ -86,6 +90,21 @@ async def local_only_guard(request: Request, call_next):
         if length > MAX_BODY:
             return PlainTextResponse("Request too large", status_code=413)
     return await call_next(request)
+
+
+@app.middleware("http")
+async def sync_after_change(request: Request, call_next):
+    """After anything that changed the case, ask the background worker to sync soon."""
+    resp = await call_next(request)
+    if request.method == "POST" and resp.status_code < 400 and request.url.path != "/sync":
+        sync.kick()
+    return resp
+
+
+@app.post("/sync")
+def sync_now_route():
+    sync.sync_now()
+    return RedirectResponse("/", status_code=303)
 
 
 @app.exception_handler(InvalidToken)

@@ -79,6 +79,9 @@ ul { margin: 0; padding: 0; list-style: none; }
 .subnav { display: flex; flex-direction: column; gap: 2px; margin: 4px 0 0 20px; padding-left: 12px; border-left: 1px solid var(--line); }
 .subnav a { height: 32px; font-size: 13px; padding: 0 8px; }
 .side-foot { margin-top: auto; padding: 0 12px; font-size: 13px; line-height: 20px; color: var(--text-3); }
+.side-foot p { margin: 0; }
+.sync { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 12px -8px; padding-left: 8px; }
+.sync-label.bad { color: var(--warn); }
 
 .main { padding: 40px 48px 96px; }
 .page { max-width: 880px; margin: 0 auto; }

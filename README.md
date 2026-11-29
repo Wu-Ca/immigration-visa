@@ -9,7 +9,8 @@ State Department instructions or consult an immigration attorney. "OK" means "no
 ## What stays on your computer, and what does not
 
 Everything runs on `127.0.0.1` (this Mac only). Your files, answers, names and dates are stored encrypted
-(Fernet, key in the macOS Keychain). The one thing that can leave is **text you choose to send to OpenRouter**
+(Fernet, key in the macOS Keychain). Two things can leave: the encrypted copy synced to your private GitHub repo (see
+*Sharing the case with your partner*), and **text you choose to send to OpenRouter**
 (model `anthropic/claude-sonnet-5.5`) for an AI document review or an AI answer:
 
 1. Names, birth dates, ID numbers, phones, emails and addresses are replaced with tokens locally. Redaction is best
@@ -38,25 +39,43 @@ uv run k1-tracker                              # then open http://127.0.0.1:8765
 
 Tesseract is needed for scanned documents (`brew install tesseract`).
 
-## Using it on another laptop
+## Sharing the case with your partner (sync)
 
-The code lives in this private GitHub repo. Your case data does not: `data/` is git-ignored on purpose, and the
-encryption key lives in each Mac's Keychain, so the repo alone never exposes it.
+The case syncs between laptops through this private GitHub repo. What goes into the repo is **encrypted case data
+only**, in the `sync/` folder: your answers, names and dates of birth, uploaded documents, and saved AI reviews.
+The encryption key is **never** in the repo. The knowledge base, the activity log, and your OpenRouter key stay on
+each laptop. In the clear (not encrypted) are only document types, roles, file sizes, hashes and timestamps.
+
+How it behaves:
+
+- The app syncs when it starts, a few seconds after you change anything, every couple of minutes while it runs,
+  and when you press **Sync now** in the sidebar. The sidebar shows "Synced 2 min ago" or "Not synced".
+- Changes made by your partner show up on your side after the next sync and a page refresh.
+- You can both edit at once. Different answers are merged field by field. If you both change the *same* answer at
+  the same time, whoever syncs second keeps their value (the other is in git history).
+- Offline is fine: changes stay local and go up when GitHub is reachable again.
+- To turn it off on one laptop, start the app with `K1_SYNC_ENABLED=false`.
+
+### Setting up the second laptop
 
 ```bash
 git clone https://github.com/Wu-Ca/immigration-visa.git "Immigration Visa"
 cd "Immigration Visa"
-# then follow Setup above (uv sync, Keychain key for OpenRouter, install-model, kb refresh)
+uv sync
+uv run python -m k1_tracker.secrets import-key '<the key>'   # BEFORE the first start; see below
+security add-generic-password -a "$USER" -s k1-tracker-openrouter -w 'THEIR_OPENROUTER_KEY' -U
+uv run python -m k1_tracker.kb install-model
+uv run python -m k1_tracker.kb refresh
+uv run k1-tracker
 ```
 
-To continue the same case on the new laptop, move your data over a private channel (AirDrop or an encrypted drive),
-never through git:
+The same encryption key must be on both laptops. On the first laptop run
+`uv run python -m k1_tracker.secrets export-key` and send the result over a private channel (Signal, AirDrop, in
+person). **Never** commit it, email it, or paste it in a chat that is not private. Without the key the synced data
+cannot be read, and the app will say so instead of creating a new one. Each person uses their own GitHub login that
+has access to the repo (private repo, add your partner as a collaborator).
 
-1. On the old Mac: `uv run python -m k1_tracker.secrets export-key` and copy the `data/` folder
-   (skip `data/models`, it is re-downloaded by `install-model`).
-2. On the new Mac: put the folder at `data/`, then `uv run python -m k1_tracker.secrets import-key <key>`.
-
-Only one laptop should write to the case at a time; the app has no sync.
+Anyone who gets both the repo and the key can read the case, so protect both: GitHub two-factor on, FileVault on.
 
 ## Back up your encryption key
 

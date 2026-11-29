@@ -8,6 +8,7 @@ from k1_tracker.config import settings
 @pytest.fixture(autouse=True)
 def tmp_data(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "data_dir", tmp_path)
+    monkeypatch.setattr(settings, "sync_enabled", False)  # tests never run git against the real repo
 
 
 def fake_embed(texts):

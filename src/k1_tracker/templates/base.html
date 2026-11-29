@@ -12,7 +12,7 @@
 <body>
 <div class="shell">
   <aside class="side">
-    <div class="brand">K-1 Tracker<span>Stays on this computer</span></div>
+    <div class="brand">K-1 Tracker<span>Private case file</span></div>
     <nav class="nav" aria-label="Main">
       <a href="/" {% if path == '/' %}aria-current="page"{% endif %}>{{ icon('case') }}Case</a>
       {% block subnav %}{% endblock %}
@@ -20,7 +20,16 @@
       <a href="/sources" {% if path.startswith('/sources') %}aria-current="page"{% endif %}>{{ icon('sources') }}Sources</a>
       <a href="/activity" {% if path.startswith('/activity') %}aria-current="page"{% endif %}>{{ icon('activity') }}Activity</a>
     </nav>
-    <p class="side-foot">An organizing aid, not legal advice.</p>
+    <div class="side-foot">
+      {% set sy = sync_status() %}
+      {% if sy.enabled %}
+      <form method="post" action="/sync" class="sync">
+        <span class="sync-label {{ 'bad' if sy.error }}" {% if sy.error %}title="{{ sy.error }}"{% endif %}>{{ sync_label() }}</span>
+        <button class="btn quiet small" type="submit">Sync now</button>
+      </form>
+      {% endif %}
+      <p>An organizing aid, not legal advice.</p>
+    </div>
   </aside>
   <main class="main">
     <div class="page">

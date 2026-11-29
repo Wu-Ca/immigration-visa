@@ -10,6 +10,8 @@ class Settings(BaseSettings):
 
     port: int = 8765
     data_dir: Path = ROOT / "data"
+    repo_dir: Path = ROOT          # the git checkout that carries the encrypted `sync/` folder
+    sync_enabled: bool = True      # set K1_SYNC_ENABLED=false to turn syncing off on this laptop
     openrouter_model: str = "anthropic/claude-sonnet-5.5"  # verified against OpenRouter in phase 5
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
     max_llm_calls_per_day: int = 100
