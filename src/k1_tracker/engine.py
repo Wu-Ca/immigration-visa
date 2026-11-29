@@ -9,6 +9,7 @@ import yaml
 from pydantic import BaseModel
 
 Severity = Literal["error", "warn", "info", "ok"]
+DeadlineStatus = Literal["upcoming", "due_soon", "overdue", "open", "advisory"]
 RULES_FILE = Path(__file__).with_name("rules") / "k1.yaml"
 
 
@@ -19,6 +20,7 @@ class CaseFacts(BaseModel):
     met_in_person_date: date | None = None     # most recent in-person meeting
     meeting_exception: Literal["none", "extreme_hardship", "custom"] = "none"
     petitioner_previously_married: bool | None = None
+    beneficiary_has_children: bool | None = None  # K-2 children who will accompany
     beneficiary_previously_married: bool | None = None
     names_differ_from_evidence: bool | None = None
     used_imb: bool | None = None
@@ -31,6 +33,13 @@ class CaseFacts(BaseModel):
     marriage_date: date | None = None
     i485_filing_date: date | None = None
     conditional_card_expiry: date | None = None
+
+    @property
+    def multiple_filer_waiver_may_apply(self) -> bool:
+        """True when the IMBRA count or 2-year gap limit is hit, so the I-129F waiver request is needed."""
+        gap = bool(self.last_approved_k_filing_date and self.i129f_filing_date
+                   and self.i129f_filing_date < add_years(self.last_approved_k_filing_date, 2))
+        return self.prior_k_petitions >= 2 or gap
 
 
 class Citation(BaseModel):
@@ -49,7 +58,7 @@ class Deadline(BaseModel):
     id: str
     label: str
     due: date
-    status: Literal["upcoming", "due_soon", "overdue"]
+    status: DeadlineStatus
     basis: str
     cite: Citation
 
@@ -77,7 +86,7 @@ def evaluate(f: CaseFacts, today: date | None = None) -> list[Finding]:
     if f.petitioner_us_citizen is False:
         out.append(Finding(rule_id="elig.citizen", severity="error",
                            message="The petitioner must be a U.S. citizen to file Form I-129F for a K-1.",
-                           cite=_c("ecfr-8cfr-214-2-k", "214.2(k)(1)")))
+                           cite=_c("uscis-i129f-instructions", "Who May File")))
     if f.free_to_marry is False:
         out.append(Finding(rule_id="elig.free_to_marry", severity="error",
                            message="Both parties must be legally free to marry.",
@@ -105,7 +114,7 @@ def evaluate(f: CaseFacts, today: date | None = None) -> list[Finding]:
             sev: Severity = "warn" if f.meeting_exception != "none" else "error"
             msg = (f"Last in-person meeting ({f.met_in_person_date}) is more than 2 years before the {label} "
                    f"(earliest allowed {earliest}). ")
-            msg += ("An exception (extreme hardship or long-established custom) is claimed; USCIS decides at its discretion and you must document it."
+            msg += ("An exception (extreme hardship or long-established custom) is claimed; USCIS decides at its discretion and you must document it. For the custom exception you must also show that all other aspects of the traditional arrangements have been or will be met."
                     if f.meeting_exception != "none"
                     else "Without an approved exception the petition is denied. You may re-file after meeting in person.")
             out.append(Finding(rule_id="elig.meeting", severity=sev, message=msg,
@@ -126,12 +135,14 @@ def evaluate(f: CaseFacts, today: date | None = None) -> list[Finding]:
         out.append(Finding(rule_id="elig.imbra_count", severity="error",
                            message="The petitioner has filed K petitions for two or more other people. A waiver is required and is granted only at DHS discretion; violent-offense history makes it much harder.",
                            cite=_c("usc-8-1184", "INA 214(d)(2)(A)(i), (B)")))
-    if (f.last_approved_k_filing_date and f.i129f_filing_date
-            and f.i129f_filing_date < add_years(f.last_approved_k_filing_date, 2)):
+    gap_ref = f.i129f_filing_date or today
+    if f.last_approved_k_filing_date and gap_ref < add_years(f.last_approved_k_filing_date, 2):
         out.append(Finding(
             rule_id="elig.imbra_gap", severity="error",
             message=(f"A previous K petition was approved; 2 years must pass from its filing date "
-                     f"({f.last_approved_k_filing_date}) unless a waiver is granted."),
+                     f"({f.last_approved_k_filing_date}), so the earliest filing date is "
+                     f"{add_years(f.last_approved_k_filing_date, 2)}, unless a waiver is granted. "
+                     "Day counting at the boundary is not defined in the sources; leave a margin."),
             cite=_c("usc-8-1184", "INA 214(d)(2)(A)(ii)")))
 
     # Date-order sanity.
@@ -158,7 +169,8 @@ def evaluate(f: CaseFacts, today: date | None = None) -> list[Finding]:
     return out
 
 
-def _status(due: date, today: date, soon_days: int = 30) -> Literal["upcoming", "due_soon", "overdue"]:
+def _status(due: date, today: date, soon_days: int = 30) -> DeadlineStatus:
+    """The due day itself still counts as upcoming; overdue starts the day after."""
     if due < today:
         return "overdue"
     return "due_soon" if (due - today).days <= soon_days else "upcoming"
@@ -167,11 +179,16 @@ def _status(due: date, today: date, soon_days: int = 30) -> Literal["upcoming", 
 def deadlines(f: CaseFacts, today: date | None = None) -> list[Deadline]:
     today = today or date.today()
     out: list[Deadline] = []
-    if f.i129f_approval_date and not f.admission_date:
+    # Petition validity matters for obtaining the visa, so stop showing it once a visa is issued or the fiancé(e) is admitted.
+    if f.i129f_approval_date and not f.visa_issue_date and not f.admission_date:
         due = add_months(f.i129f_approval_date, 4)
-        out.append(Deadline(id="petition_validity", label="I-129F approval expires (4 months)", due=due,
-                            status=_status(due, today), basis=f"Approved {f.i129f_approval_date}",
-                            cite=_c("ecfr-8cfr-214-2-k", "214.2(k)(5)")))
+        out.append(Deadline(
+            id="petition_validity", label="I-129F approval validity ends (4 months)", due=due,
+            status=_status(due, today),
+            basis=(f"Approved {f.i129f_approval_date}. An expired petition can be revalidated by a director or consular "
+                   "officer for 4 more months. The approval ends automatically if the petitioner dies or withdraws it "
+                   "before the beneficiary arrives."),
+            cite=_c("ecfr-8cfr-214-2-k", "214.2(k)(5)")))
     if f.visa_issue_date and not f.admission_date:
         due = add_months(f.visa_issue_date, 6)
         out.append(Deadline(id="visa_validity", label="K-1 visa expires (single entry, up to 6 months)", due=due,
@@ -184,17 +201,25 @@ def deadlines(f: CaseFacts, today: date | None = None) -> list[Deadline]:
                             due=due, status=_status(due, today, 14), basis=f"Admitted {f.admission_date}",
                             cite=_c("uscis-k1-process-guide", "Step 3")))
     if f.marriage_date and f.admission_date and not f.i485_filing_date:
-        due = f.admission_date + timedelta(days=90)
-        out.append(Deadline(id="file_i485", label="File Form I-485 as soon as possible (K-1 admission period ends at 90 days)",
-                            due=due, status=_status(due, today),
-                            basis="USCIS guidance is to file as soon as possible after marrying; this date is the end of the 90-day admission period",
-                            cite=_c("uscis-k1-process-guide", "Step 4")))
+        out.append(Deadline(
+            id="file_i485", label="File Form I-485 as soon as possible after the marriage",
+            due=f.admission_date + timedelta(days=90), status="advisory",
+            basis=("USCIS gives no fixed filing date: it says to file as soon as possible. The date shown is the end of the "
+                   "90-day K-1 admission period, for reference only. Ask an attorney how this applies to your situation."),
+            cite=_c("uscis-k1-process-guide", "Step 4")))
     if f.conditional_card_expiry:
         start = f.conditional_card_expiry - timedelta(days=90)
-        out.append(Deadline(id="i751_window", label="Form I-751 window opens (90 days before card expires)",
-                            due=start, status=_status(start, today),
-                            basis=f"Conditional card expires {f.conditional_card_expiry}; conditions must be removed or status is lost",
-                            cite=_c("uscis-k1-process-guide", "Step 5")))
+        exp = f.conditional_card_expiry
+        win_status: DeadlineStatus = "open" if start <= today <= exp else _status(start, today)
+        out.append(Deadline(
+            id="i751_window", label="Form I-751 filing window (opens 90 days before the card expires)", due=start,
+            status=win_status, basis=f"Conditional card expires {exp}",
+            cite=_c("uscis-k1-process-guide", "Step 5")))
+        out.append(Deadline(
+            id="i751_expiry", label="Conditions must be removed before the conditional card expires",
+            due=exp, status=_status(exp, today),
+            basis="A conditional card cannot be renewed; if conditions are not removed the person loses permanent resident status",
+            cite=_c("uscis-k1-process-guide", "Step 5")))
     return sorted(out, key=lambda d: d.due)
 
 

@@ -34,7 +34,7 @@ async def security_headers(request: Request, call_next):
 
 TRI_FIELDS = [
     "petitioner_us_citizen", "free_to_marry", "intends_marry_within_90_days",
-    "petitioner_previously_married", "beneficiary_previously_married",
+    "petitioner_previously_married", "beneficiary_previously_married", "beneficiary_has_children",
     "names_differ_from_evidence", "used_imb",
 ]
 DATE_FIELDS = [

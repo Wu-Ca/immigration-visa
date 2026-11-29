@@ -126,10 +126,66 @@ def test_deadline_marry_by_is_admission_plus_90():
     assert not [x for x in deadlines(f, TODAY) if x.id == "petition_validity"]
 
 
-def test_deadline_i751_window_opens_90_days_before_expiry():
+def test_i751_window_status_progression_and_expiry_deadline():
     f = CaseFacts(conditional_card_expiry=D(2028, 6, 30))
+    win = {d.id: d for d in deadlines(f, D(2028, 3, 1))}
+    assert win["i751_window"].due == D(2028, 4, 1) and win["i751_window"].status == "upcoming"
+    assert win["i751_expiry"].due == D(2028, 6, 30)
+    mid = {d.id: d for d in deadlines(f, D(2028, 5, 15))}
+    assert mid["i751_window"].status == "open" and mid["i751_expiry"].status == "upcoming"  # not "overdue"
+    late = {d.id: d for d in deadlines(f, D(2028, 7, 1))}
+    assert late["i751_window"].status == "overdue" and late["i751_expiry"].status == "overdue"
+    assert {d.id: d for d in deadlines(f, D(2028, 6, 30))}["i751_expiry"].status == "due_soon"  # due day is not overdue
+
+
+def test_i485_is_advisory_never_overdue():
+    f = CaseFacts(admission_date=D(2026, 1, 1), marriage_date=D(2026, 2, 1))
+    (d,) = [x for x in deadlines(f, D(2027, 6, 1)) if x.id == "file_i485"]
+    assert d.status == "advisory" and "as soon as possible" in d.label
+    assert not [x for x in deadlines(CaseFacts(marriage_date=D(2026, 2, 1)), TODAY) if x.id == "file_i485"]
+
+
+def test_petition_validity_hidden_once_visa_issued_and_mentions_revalidation():
+    f = CaseFacts(i129f_approval_date=D(2026, 1, 1))
     (d,) = deadlines(f, TODAY)
-    assert d.id == "i751_window" and d.due == D(2028, 4, 1)
+    assert "revalidated" in d.basis and "withdraws" in d.basis
+    f2 = f.model_copy(update={"visa_issue_date": D(2026, 3, 1)})
+    assert not [x for x in deadlines(f2, TODAY) if x.id == "petition_validity"]
+
+
+def test_imbra_gap_uses_today_when_filing_date_unknown():
+    f = CaseFacts(last_approved_k_filing_date=D(2025, 3, 10))
+    (m,) = by_id(evaluate(f, TODAY), "elig.imbra_gap")
+    assert "2027-03-10" in m.message
+    assert not by_id(evaluate(CaseFacts(last_approved_k_filing_date=D(2020, 1, 1)), TODAY), "elig.imbra_gap")
+
+
+def test_custom_exception_message_mentions_traditional_arrangements():
+    f = CaseFacts(i129f_filing_date=D(2026, 6, 1), met_in_person_date=D(2020, 1, 1), meeting_exception="custom")
+    assert "traditional arrangements" in by_id(evaluate(f, TODAY), "elig.meeting")[0].message
+
+
+def test_citizen_rule_cites_instructions_not_regulation():
+    m = by_id(evaluate(CaseFacts(petitioner_us_citizen=False), TODAY), "elig.citizen")[0]
+    assert m.cite.source == "uscis-i129f-instructions"
+
+
+def test_waiver_and_children_checklist_gating():
+    def ids(facts):
+        return {r["id"] for r in checklist(facts, "i129f") if r["applies"] == "yes"}
+
+    assert "i129f.multiple_filer_waiver" in ids(CaseFacts(prior_k_petitions=2))
+    assert "i129f.multiple_filer_waiver" in ids(
+        CaseFacts(last_approved_k_filing_date=D(2025, 1, 1), i129f_filing_date=D(2026, 1, 1)))
+    assert "i129f.multiple_filer_waiver" not in {r["id"] for r in checklist(CaseFacts(prior_k_petitions=1), "i129f")}
+    assert "i129f.children" in ids(CaseFacts(beneficiary_has_children=True))
+
+
+def test_adjustment_checklist_matches_uscis_list_and_marriage_cert_cite():
+    items = {r["id"]: r for r in checklist(CaseFacts(), "adjustment")}
+    assert items["adjustment.marriage_cert"]["cite"]["source"] == "uscis-k1-green-card"
+    assert {"adjustment.i797", "adjustment.i864", "adjustment.i693", "adjustment.ead"} <= set(items)
+    assert "if required" in items["adjustment.i864"]["detail"]
 
 
 def test_deadlines_sorted():
@@ -155,7 +211,7 @@ def test_rules_file_integrity():
     stage_ids = {s["id"] for s in rules["stages"]}
     ids = [r["id"] for r in rules["requirements"]]
     assert len(ids) == len(set(ids))
-    fact_fields = set(CaseFacts.model_fields)
+    fact_fields = set(CaseFacts.model_fields) | {"multiple_filer_waiver_may_apply"}
     from k1_tracker.kb import ingest
     sources = {s["key"] for s in ingest.load_sources()}
     for r in rules["requirements"]:

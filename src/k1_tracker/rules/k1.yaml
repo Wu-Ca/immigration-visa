@@ -26,8 +26,8 @@ stages:
 requirements:
   - id: i129f.form
     stage: i129f
-    title: Completed and signed Form I-129F (current edition)
-    detail: Use the current edition; unsigned or outdated forms can be rejected.
+    title: Completed and signed Form I-129F
+    detail: USCIS rejects a petition that is not signed. Check uscis.gov/i-129f for the current edition before filing.
     cite: {source: uscis-i129f-instructions, ref: "Filing instructions"}
     verified: true
   - id: i129f.fee
@@ -76,9 +76,23 @@ requirements:
   - id: i129f.meeting
     stage: i129f
     title: Evidence you met in person within the 2 years before filing
-    detail: A written statement about how you met, airline tickets, passport stamps, or other proof. If claiming an exception (extreme hardship or long-established custom), supply evidence for that instead.
+    detail: A written statement about how you met, airline tickets, passport pages, or other proof. If claiming an exception (extreme hardship or long-established custom), supply evidence for that. For the custom exception you must also show that all other aspects of the traditional arrangements have been or will be met.
     doc_types: [in_person_meeting_evidence]
-    cite: {source: ecfr-8cfr-214-2-k, ref: "214.2(k)(2)"}
+    cite: {source: ecfr-8cfr-214-2-k, ref: "214.2(k)(2); examples in I-129F Instructions item 8.B"}
+    verified: true
+  - id: i129f.multiple_filer_waiver
+    stage: i129f
+    title: Multiple Filer Waiver Request on the I-129F, with supporting evidence
+    detail: Your history trips the IMBRA limit (two or more prior K petitions, or fewer than 2 years since the last approved one). Approval is at DHS discretion.
+    any_true: [multiple_filer_waiver_may_apply]
+    cite: {source: usc-8-1184, ref: "INA 214(d)(2)(A)-(B); I-129F Part 5"}
+    verified: true
+  - id: i129f.children
+    stage: i129f
+    title: List the beneficiary's children who will accompany (K-2)
+    detail: A qualifying child can receive K-2 status with the parent without a separate petition.
+    any_true: [beneficiary_has_children]
+    cite: {source: ecfr-8cfr-214-2-k, ref: "214.2(k)(3)"}
     verified: true
   - id: i129f.imb_consent
     stage: i129f
@@ -136,7 +150,56 @@ requirements:
     verified: true
   - id: adjustment.marriage_cert
     stage: adjustment
-    title: Marriage certificate
+    title: Copy of your marriage certificate
     doc_types: [marriage_certificate]
-    cite: {source: ecfr-8cfr-214-2-k, ref: "214.2(k)(6)(ii)"}
+    cite: {source: uscis-k1-green-card, ref: "What to Submit (K-1 Nonimmigrant Applicants)"}
+    verified: true
+  - id: adjustment.i797
+    stage: adjustment
+    title: Copy of the Form I-797 approval notice for the I-129F
+    doc_types: [i797_approval]
+    cite: {source: uscis-k1-green-card, ref: "What to Submit"}
+    verified: true
+  - id: adjustment.photos
+    stage: adjustment
+    title: Two passport-style photographs
+    cite: {source: uscis-k1-green-card, ref: "What to Submit"}
+    verified: true
+  - id: adjustment.identity_birth
+    stage: adjustment
+    title: Government-issued photo ID and birth certificate (copies)
+    doc_types: [photo_id, birth_certificate]
+    cite: {source: uscis-k1-green-card, ref: "What to Submit"}
+    verified: true
+  - id: adjustment.passport_pages
+    stage: adjustment
+    title: Passport page with the K-1 visa and page with the admission stamp, plus Form I-94 (copies)
+    doc_types: [passport_visa_page, i94]
+    cite: {source: uscis-k1-green-card, ref: "What to Submit"}
+    verified: true
+  - id: adjustment.i864
+    stage: adjustment
+    title: Form I-864 or I-864EZ Affidavit of Support, if required
+    detail: USCIS lists it as "if required"; confirm whether it applies to you.
+    doc_types: [i864]
+    cite: {source: uscis-k1-green-card, ref: "What to Submit"}
+    verified: true
+  - id: adjustment.i693
+    stage: adjustment
+    title: Form I-693 medical report, if required
+    detail: If required it must be submitted with the I-485.
+    doc_types: [i693]
+    cite: {source: uscis-k1-green-card, ref: "What to Submit"}
+    verified: true
+  - id: adjustment.ead
+    stage: adjustment
+    title: Apply for work authorization if you want to work (K-1 holders must apply, with fee)
+    detail: A K-1 is authorized to work only after applying for an employment authorization document.
+    cite: {source: ecfr-8cfr-214-2-k, ref: "214.2(k)(9)"}
+    verified: true
+  - id: conditions.i751
+    stage: conditions
+    title: File Form I-751 jointly with the U.S. citizen spouse within the 90 days before the conditional card expires
+    detail: A waiver of the joint-filing requirement may apply in some cases (see uscis.gov/i-751).
+    cite: {source: uscis-k1-process-guide, ref: "Step 5"}
     verified: true
