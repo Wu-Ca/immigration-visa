@@ -1,6 +1,6 @@
 import sqlite3
+from collections.abc import Iterator
 from contextlib import contextmanager
-from typing import Iterator
 
 from .config import settings
 
@@ -20,6 +20,7 @@ def connect() -> Iterator[sqlite3.Connection]:
     conn = sqlite3.connect(settings.db_path)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
+    conn.executescript(SCHEMA)  # idempotent (IF NOT EXISTS); no caller can hit a missing table
     try:
         yield conn
         conn.commit()

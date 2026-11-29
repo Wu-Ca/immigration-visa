@@ -1,0 +1,80 @@
+# Official sources for the K-1 knowledge base.
+# kind: html | pdf | ecfr
+# slice_start / slice_end (regex): keep only the part of the text between them.
+sources:
+  - key: uscis-i129f
+    url: https://www.uscis.gov/i-129f
+    title: USCIS - Form I-129F, Petition for Alien Fiancé(e)
+    kind: html
+  - key: uscis-i129f-instructions
+    url: https://www.uscis.gov/sites/default/files/document/forms/i-129finstr.pdf
+    title: USCIS - I-129F Instructions
+    kind: pdf
+    expect: ["90 days", "two years"]
+  - key: uscis-i129f-form
+    url: https://www.uscis.gov/sites/default/files/document/forms/i-129f.pdf
+    title: USCIS - I-129F form
+    kind: pdf
+  - key: uscis-k1-visas
+    url: https://www.uscis.gov/family/family-of-us-citizens/visas-for-fiancees-of-us-citizens
+    title: USCIS - Visas for Fiancé(e)s of U.S. Citizens
+    kind: html
+    expect: ["90 days"]
+  - key: uscis-k1-green-card
+    url: https://www.uscis.gov/green-card/green-card-eligibility/green-card-for-fiancee-of-us-citizen
+    title: USCIS - Green Card for a Fiancé(e) of a U.S. Citizen
+    kind: html
+  - key: uscis-k1-process-guide
+    url: https://www.uscis.gov/sites/default/files/document/guides/K1_Process_V11.pdf
+    title: USCIS - K-1 Process guide
+    kind: pdf
+  - key: uscis-k3k4
+    url: https://www.uscis.gov/family/family-of-us-citizens/k-3k-4-nonimmigrant-visas
+    title: USCIS - K-3/K-4 Nonimmigrant Visas
+    kind: html
+  - key: uscis-i134
+    url: https://www.uscis.gov/i-134
+    title: USCIS - Form I-134, Declaration of Financial Support
+    kind: html
+  - key: uscis-i134-instructions
+    url: https://www.uscis.gov/sites/default/files/document/forms/i-134instr.pdf
+    title: USCIS - I-134 Instructions
+    kind: pdf
+    expect: ["financial support", "income"]
+  - key: uscis-i134-form
+    url: https://www.uscis.gov/sites/default/files/document/forms/i-134.pdf
+    title: USCIS - I-134 form
+    kind: pdf
+  - key: uscis-i485
+    url: https://www.uscis.gov/i-485
+    title: USCIS - Form I-485, Application to Register Permanent Residence
+    kind: html
+  - key: uscis-i693
+    url: https://www.uscis.gov/i-693
+    title: USCIS - Form I-693, Report of Immigration Medical Examination
+    kind: html
+  - key: ecfr-8cfr-214-2-k
+    url: ecfr:title-8:part=214:section=214.2
+    title: 8 CFR 214.2(k) - Fiancé(e) or spouse of U.S. citizen (K visas)
+    kind: ecfr
+    slice_start: '\(k\) Spouses, Fianc'
+    slice_last: true   # first match is the table of contents; the last is the regulation body
+    slice_end: '\n\s*\(l\) Intracompany'
+    expect: ["(k) Spouses, Fianc", "K-1", "90 days"]
+  - key: ecfr-22cfr-41-81
+    url: ecfr:title-22:part=41:section=41.81
+    title: 22 CFR 41.81 - Fiancé(e) or spouse of a U.S. citizen and derivative classification
+    kind: ecfr
+    expect: ["fianc"]
+  - key: usc-8-1184
+    url: https://www.law.cornell.edu/uscode/text/8/1184
+    title: INA 214 / 8 U.S.C. 1184 (see subsection (d), K visas)
+    kind: html
+    selector: "//div[@class='section']"
+    expect: ["fianc", "ninety days"]
+  - key: usc-8-1375a
+    url: https://www.law.cornell.edu/uscode/text/8/1375a
+    title: 8 U.S.C. 1375a - IMBRA (international marriage broker regulation)
+    kind: html
+    selector: "//div[@class='section']"
+    expect: ["marriage broker"]

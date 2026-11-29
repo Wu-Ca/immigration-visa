@@ -5,11 +5,6 @@ from k1_tracker import audit, vault
 from k1_tracker.config import settings
 
 
-@pytest.fixture(autouse=True)
-def tmp_data(tmp_path, monkeypatch):
-    monkeypatch.setattr(settings, "data_dir", tmp_path)
-
-
 def test_health_and_headers():
     from k1_tracker.main import app
 
