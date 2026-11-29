@@ -124,11 +124,13 @@
 
 <section aria-labelledby="f-check">
   <h2 id="f-check">Checklist</h2>
+  <p><small>A check mark means a document was uploaded for that item. It does not mean the document is correct or sufficient.</small></p>
   {% for s in stages %}{% if s['items'] %}
   <h3>{{ s.title }}</h3>
   <ul>
     {% for r in s['items'] %}
-    <li>{{ r.title }}
+    {% set has = r.doc_types and (r.doc_types | select('in', uploaded) | list | length) > 0 %}
+    <li>{% if r.doc_types %}<span class="{{ 'done' if has else 'todo' }}" aria-label="{{ 'document uploaded' if has else 'no document uploaded yet' }}">{{ '&#10003;'|safe if has else '&#9744;'|safe }}</span>{% endif %} {{ r.title }}
       {% if not r.verified %}<em class="unv">(unverified: confirm with the embassy)</em>{% endif %}
       {% if r.applies == 'unknown' %}<em>(may apply, answer the questions above)</em>{% endif %}
       {% if r.detail %}<br><small>{{ r.detail }}</small>{% endif %}

@@ -1,10 +1,7 @@
 [project]
 name = "k1-tracker"
 version = "0.1.0"
-description = "Add your description here"
-authors = [
-    { name = "Christian Wu", email = "christian888328@gmail.com" }
-]
+description = "Local, privacy-first K-1 fiance(e) visa case tracker"
 requires-python = ">=3.12"
 dependencies = [
     "cryptography>=50.0.2",

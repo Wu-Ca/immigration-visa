@@ -122,7 +122,9 @@ def index(request: Request):
     rules = engine.load_rules()
     docs = [{**d, "findings": documents.findings_for(d), "ai": review.latest_review(d["id"])}
             for d in documents.list_documents()]
+    uploaded = {d["doc_type"] for d in docs}
     return templates.TemplateResponse(request, "index.html", {
+        "uploaded": uploaded, "doc_labels": DOC_TYPES,
         "docs": docs, "doc_types": DOC_TYPES, "ident": identity.get(),
         "notice": NOTICES.get(request.query_params.get("n", ""), ""),
         "facts": facts,
@@ -215,6 +217,36 @@ async def update_identity(request: Request):
     identity.save(identity.Identity(petitioner=person("pet"), beneficiary=person("ben"), extra_terms=terms))
     audit.log("identity_updated")
     return RedirectResponse("/", status_code=303)
+
+
+@app.get("/sources", response_class=HTMLResponse)
+def sources_page(request: Request):
+    """What the knowledge base contains and how fresh it is."""
+    from datetime import UTC, datetime
+
+    from .kb import ingest, store
+
+    store.init_kb()
+    have = {s["key"]: s for s in store.list_sources()}
+    rows = []
+    for src in ingest.load_sources():
+        h = have.get(src["key"])
+        age = None
+        if h:
+            age = (datetime.now(UTC) - datetime.fromisoformat(h["fetched_at"])).days
+        rows.append({**src, "have": h, "age": age, "stale": age is not None and age > qa.STALE_DAYS})
+    manual = [s for s in have.values() if s["origin"] == "manual"]
+    return templates.TemplateResponse(request, "sources.html", {"rows": rows, "manual": manual})
+
+
+@app.get("/activity", response_class=HTMLResponse)
+def activity_page(request: Request):
+    """Every event this app recorded, including each outbound AI call (hashes and sizes only, never content)."""
+    from .db import connect
+
+    with connect() as conn:
+        rows = [dict(r) for r in conn.execute("SELECT ts, event, detail FROM audit_log ORDER BY id DESC LIMIT 200")]
+    return templates.TemplateResponse(request, "activity.html", {"rows": rows})
 
 
 @app.get("/ask", response_class=HTMLResponse)

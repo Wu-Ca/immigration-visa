@@ -71,3 +71,24 @@ def test_dns_rebinding_and_cross_site_posts_are_blocked():
         assert c.post("/facts", data={}, headers={"sec-fetch-site": "cross-site"}).status_code == 403
         ok = c.post("/facts", data={}, headers={"origin": "http://127.0.0.1:8765"}, follow_redirects=False)
         assert ok.status_code == 303
+
+
+def test_checklist_marks_uploaded_item_and_pages_render():
+    import io
+
+    from PIL import Image
+
+    from k1_tracker import documents
+    from k1_tracker.main import app as app_
+
+    img = io.BytesIO()
+    Image.new("RGB", (60, 60), "white").save(img, "PNG")
+    documents.save_upload(img.getvalue(), "id.png", "us_citizenship_evidence")
+    with TestClient(app_, base_url="http://127.0.0.1:8765") as c:
+        home = c.get("/").text
+        assert 'aria-label="document uploaded"' in home and "does not mean the document is correct" in home
+        src = c.get("/sources")
+        assert src.status_code == 200 and "travel.state.gov" in src.text and "not saved" in src.text
+        act = c.get("/activity")
+        assert act.status_code == 200 and "document_uploaded" in act.text
+        assert "sk-or" not in act.text and "id.png" not in act.text

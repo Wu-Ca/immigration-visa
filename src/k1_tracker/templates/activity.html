@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Activity{% endblock %}
+{% block content %}
+<h1>Activity</h1>
+<p>Everything this app recorded. Each AI call appears as <code>llm_request</code> with the model, size and a short fingerprint of what was
+sent. Contents, names and your API key are never written here. Nothing else on this list leaves your computer.</p>
+<table>
+  <tr><th>Time (UTC)</th><th>Event</th><th>Detail</th></tr>
+  {% for r in rows %}<tr><td>{{ r.ts }}</td><td>{{ r.event }}</td><td>{{ r.detail }}</td></tr>{% endfor %}
+</table>
+{% endblock %}
