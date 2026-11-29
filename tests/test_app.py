@@ -8,7 +8,7 @@ from k1_tracker.config import settings
 def test_health_and_headers():
     from k1_tracker.main import app
 
-    with TestClient(app) as c:
+    with TestClient(app, base_url="http://127.0.0.1:8765", headers={"Origin": "http://127.0.0.1:8765"}) as c:
         r = c.get("/health")
         assert r.json() == {"ok": True}
         assert r.headers["X-Frame-Options"] == "DENY"
@@ -40,7 +40,7 @@ def test_audit_log_writes():
 def test_dashboard_roundtrip_and_validation():
     from k1_tracker.main import app
 
-    with TestClient(app) as c:
+    with TestClient(app, base_url="http://127.0.0.1:8765", headers={"Origin": "http://127.0.0.1:8765"}) as c:
         r = c.post("/facts", data={
             "petitioner_us_citizen": "yes", "i129f_filing_date": "2026-06-01",
             "met_in_person_date": "2020-01-01", "meeting_exception": "bogus",
@@ -57,6 +57,17 @@ def test_dashboard_roundtrip_and_validation():
 def test_dashboard_escapes_html():
     from k1_tracker.main import app
 
-    with TestClient(app) as c:
+    with TestClient(app, base_url="http://127.0.0.1:8765", headers={"Origin": "http://127.0.0.1:8765"}) as c:
         r = c.post("/facts", data={"meeting_exception": "<script>alert(1)</script>"}, follow_redirects=True)
         assert "<script>alert(1)" not in r.text
+
+
+def test_dns_rebinding_and_cross_site_posts_are_blocked():
+    from k1_tracker.main import app
+
+    with TestClient(app, base_url="http://127.0.0.1:8765", headers={"Origin": "http://127.0.0.1:8765"}) as c:
+        assert c.get("/", headers={"host": "evil.example.com"}).status_code == 403
+        assert c.post("/facts", data={}, headers={"origin": "https://evil.example.com"}).status_code == 403
+        assert c.post("/facts", data={}, headers={"sec-fetch-site": "cross-site"}).status_code == 403
+        ok = c.post("/facts", data={}, headers={"origin": "http://127.0.0.1:8765"}, follow_redirects=False)
+        assert ok.status_code == 303

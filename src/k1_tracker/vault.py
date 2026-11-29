@@ -1,9 +1,29 @@
 """Encrypted-at-rest storage for uploaded documents."""
 import hashlib
+import re
 import uuid
 
 from .config import settings
 from .secrets import vault_cipher
+
+_ID = re.compile(r"[0-9a-f]{32}")
+
+
+def _check(vault_id: str) -> None:
+    if not _ID.fullmatch(vault_id):
+        raise ValueError("invalid vault id")
+
+
+def sweep_orphans(known_ids: set[str]) -> int:
+    """Delete vault files with no DB row (e.g. after a crash between commit and unlink)."""
+    if not settings.vault_dir.exists():
+        return 0
+    n = 0
+    for f in settings.vault_dir.iterdir():
+        if _ID.fullmatch(f.name) and f.name not in known_ids:
+            f.unlink()
+            n += 1
+    return n
 
 
 def store(data: bytes) -> tuple[str, str]:
@@ -15,12 +35,10 @@ def store(data: bytes) -> tuple[str, str]:
 
 
 def load(vault_id: str) -> bytes:
-    if not vault_id.isalnum():
-        raise ValueError("invalid vault id")
+    _check(vault_id)
     return vault_cipher().decrypt((settings.vault_dir / vault_id).read_bytes())
 
 
 def delete(vault_id: str) -> None:
-    if not vault_id.isalnum():
-        raise ValueError("invalid vault id")
+    _check(vault_id)
     (settings.vault_dir / vault_id).unlink(missing_ok=True)

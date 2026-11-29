@@ -1,25 +1,80 @@
 from contextlib import asynccontextmanager
 from datetime import date
 from pathlib import Path
+from typing import Annotated
 
-from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi import FastAPI, File, Form, Request, UploadFile
+from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
-from . import audit, cases, engine
+from . import audit, cases, documents, engine, identity
+from .checks import DOC_TYPES
+from .config import harden_process, settings
 from .db import init_db
+from .extract import MAX_BYTES
+from .secrets import KeyLostError
 
 templates = Jinja2Templates(directory=Path(__file__).parent / "templates")
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    harden_process()
     init_db()
+    documents.sweep_orphans()
     audit.log("app_start")
     yield
 
 
 app = FastAPI(title="K-1 Tracker", lifespan=lifespan, docs_url=None, redoc_url=None)
+
+
+MAX_BODY = MAX_BYTES + 1024 * 1024
+NOTICES = {
+    "uploaded": "Uploaded.",
+    "duplicate": "That exact file was already uploaded.",
+    "bad_type": "Only PDF, PNG, or JPEG files are accepted.",
+    "too_big": "That file is larger than the 25 MB limit.",
+    "empty": "The file is empty.",
+    "invalid": "That document type or role is not valid.",
+}
+UPLOAD_ERRORS = {"bad_type": "bad_type", "too_big": "too_big", "empty": "empty"}
+
+
+def _allowed_hosts() -> set[str]:
+    return {f"127.0.0.1:{settings.port}", f"localhost:{settings.port}"}
+
+
+def _allowed_origins() -> set[str]:
+    return {f"http://{h}" for h in _allowed_hosts()}
+
+
+@app.middleware("http")
+async def local_only_guard(request: Request, call_next):
+    """Defend a no-login local app against DNS rebinding, cross-site posts and oversized bodies."""
+    if request.headers.get("host", "") not in _allowed_hosts():
+        return PlainTextResponse("Forbidden host", status_code=403)
+    if request.method not in ("GET", "HEAD", "OPTIONS"):
+        site = request.headers.get("sec-fetch-site")
+        origin = request.headers.get("origin")
+        if site is None and origin is None:
+            return PlainTextResponse("Missing Origin", status_code=403)  # fail closed
+        if site not in (None, "same-origin", "none"):
+            return PlainTextResponse("Cross-site request blocked", status_code=403)
+        if origin is not None and origin not in _allowed_origins():
+            return PlainTextResponse("Cross-origin request blocked", status_code=403)
+        try:
+            length = int(request.headers.get("content-length", "0"))
+        except ValueError:
+            return PlainTextResponse("Bad Content-Length", status_code=400)
+        if length > MAX_BODY:
+            return PlainTextResponse("Request too large", status_code=413)
+    return await call_next(request)
+
+
+@app.exception_handler(KeyLostError)
+async def key_lost(_: Request, exc: KeyLostError):
+    return PlainTextResponse(str(exc), status_code=500)
 
 
 @app.middleware("http")
@@ -28,7 +83,11 @@ async def security_headers(request: Request, call_next):
     resp.headers["X-Frame-Options"] = "DENY"
     resp.headers["X-Content-Type-Options"] = "nosniff"
     resp.headers["Referrer-Policy"] = "no-referrer"
-    resp.headers["Content-Security-Policy"] = "default-src 'self'; style-src 'self' 'unsafe-inline'"
+    resp.headers["Cache-Control"] = "no-store"
+    resp.headers["Content-Security-Policy"] = (
+        "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; "
+        "form-action 'self'; base-uri 'none'; object-src 'none'"
+    )
     return resp
 
 
@@ -58,7 +117,10 @@ def _date(v: str | None) -> date | None:
 def index(request: Request):
     facts = cases.get_facts()
     rules = engine.load_rules()
+    docs = [{**d, "findings": documents.findings_for(d)} for d in documents.list_documents()]
     return templates.TemplateResponse(request, "index.html", {
+        "docs": docs, "doc_types": DOC_TYPES, "ident": identity.get(),
+        "notice": NOTICES.get(request.query_params.get("n", ""), ""),
         "facts": facts,
         "findings": engine.evaluate(facts),
         "deadlines": engine.deadlines(facts),
@@ -84,6 +146,43 @@ async def update_facts(request: Request):
         data["prior_k_petitions"] = 0
     cases.save_facts(engine.CaseFacts(**data))
     audit.log("facts_updated")
+    return RedirectResponse("/", status_code=303)
+
+
+@app.post("/documents")
+def upload_document(
+    file: Annotated[UploadFile, File()],
+    doc_type: Annotated[str, Form()],
+    role: Annotated[str, Form()] = "none",
+):
+    data = file.file.read(MAX_BYTES + 1)
+    try:
+        res = documents.save_upload(data, file.filename or "", doc_type, role)
+    except documents.UploadError as e:
+        return RedirectResponse(f"/?n={UPLOAD_ERRORS.get(e.code, 'invalid')}", status_code=303)
+    return RedirectResponse(f"/?n={'duplicate' if res['duplicate_of'] else 'uploaded'}", status_code=303)
+
+
+@app.post("/documents/{doc_id}/delete")
+def delete_document(doc_id: int):
+    documents.delete(doc_id)
+    return RedirectResponse("/", status_code=303)
+
+
+@app.post("/identity")
+async def update_identity(request: Request):
+    f = await request.form()
+
+    def person(prefix: str) -> identity.Person:
+        dob = _date(f.get(f"{prefix}_dob"))
+        return identity.Person(
+            family_name=(f.get(f"{prefix}_family") or "")[:80].strip(),
+            given_name=(f.get(f"{prefix}_given") or "")[:80].strip(),
+            dob=dob.isoformat() if dob else "",
+        )
+
+    identity.save(identity.Identity(petitioner=person("pet"), beneficiary=person("ben")))
+    audit.log("identity_updated")
     return RedirectResponse("/", status_code=303)
 
 

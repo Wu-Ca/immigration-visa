@@ -17,6 +17,23 @@ CREATE TABLE IF NOT EXISTS case_facts (
     facts_json TEXT NOT NULL,
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
+
+CREATE TABLE IF NOT EXISTS document (
+    id INTEGER PRIMARY KEY,
+    doc_type TEXT NOT NULL,
+    role TEXT NOT NULL DEFAULT 'none',          -- petitioner | beneficiary | none
+    display_name TEXT NOT NULL,
+    kind TEXT NOT NULL,                         -- pdf | image
+    size INTEGER NOT NULL,
+    sha256 TEXT NOT NULL,
+    vault_id TEXT NOT NULL,
+    extract_enc BLOB,                           -- Fernet-encrypted JSON (text/fields hold PII)
+    uploaded_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE TABLE IF NOT EXISTS identity (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    blob BLOB NOT NULL                          -- Fernet-encrypted JSON: names and dates of birth
+);
 """
 
 

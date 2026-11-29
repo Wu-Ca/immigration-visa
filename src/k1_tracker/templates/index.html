@@ -69,6 +69,43 @@
   </form>
 </section>
 
+<section aria-labelledby="f-id">
+  <h2 id="f-id">Names and birth dates (for cross-checking documents)</h2>
+  <p><small>Stored encrypted on this computer. Used only to compare against your uploaded forms.</small></p>
+  <form method="post" action="/identity" class="grid">
+    <label>Petitioner family name <input name="pet_family" maxlength="80" value="{{ ident.petitioner.family_name }}"></label>
+    <label>Petitioner given name <input name="pet_given" maxlength="80" value="{{ ident.petitioner.given_name }}"></label>
+    <label>Petitioner date of birth <input type="date" name="pet_dob" value="{{ ident.petitioner.dob }}"></label>
+    <label>Beneficiary family name <input name="ben_family" maxlength="80" value="{{ ident.beneficiary.family_name }}"></label>
+    <label>Beneficiary given name <input name="ben_given" maxlength="80" value="{{ ident.beneficiary.given_name }}"></label>
+    <label>Beneficiary date of birth <input type="date" name="ben_dob" value="{{ ident.beneficiary.dob }}"></label>
+    <button type="submit">Save</button>
+  </form>
+</section>
+
+<section aria-labelledby="f-docs">
+  <h2 id="f-docs">Documents</h2>
+  {% if notice %}<p role="status"><strong>{{ notice }}</strong></p>{% endif %}
+  <form method="post" action="/documents" enctype="multipart/form-data" class="grid">
+    <label>File (PDF, PNG or JPEG, up to 25 MB) <input type="file" name="file" accept=".pdf,.png,.jpg,.jpeg" required></label>
+    <label>Document type
+      <select name="doc_type">{% for k, v in doc_types.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+    <label>Belongs to
+      <select name="role"><option value="none">Not specific</option><option value="petitioner">Petitioner</option><option value="beneficiary">Beneficiary</option></select></label>
+    <button type="submit">Upload and check</button>
+  </form>
+  {% for d in docs %}
+  <article>
+    <h3>{{ doc_types.get(d.doc_type, d.doc_type) }} <small>({{ d.display_name }}, {{ d.kind }}, {{ (d.size / 1024)|round(0)|int }} KB)</small></h3>
+    <ul class="findings">
+      {% for f in d.findings %}<li class="sev-{{ f.severity }}"><strong>{{ f.severity|upper }}</strong> {{ f.message }}
+        {% if f.cite %}<small>[{{ f.cite.ref }}]</small>{% endif %}</li>{% endfor %}
+    </ul>
+    <form method="post" action="/documents/{{ d.id }}/delete"><button type="submit">Delete this document</button></form>
+  </article>
+  {% endfor %}
+</section>
+
 <section aria-labelledby="f-check">
   <h2 id="f-check">Checklist</h2>
   {% for s in stages %}{% if s['items'] %}

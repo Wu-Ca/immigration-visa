@@ -24,3 +24,14 @@ def fake_embed(texts):
 @pytest.fixture
 def embed():
     return fake_embed
+
+
+@pytest.fixture(autouse=True)
+def fake_keychain(monkeypatch):
+    """Never touch the real macOS Keychain from tests."""
+    from cryptography.fernet import Fernet
+
+    cipher = Fernet(Fernet.generate_key())
+    for mod in ("k1_tracker.vault", "k1_tracker.documents", "k1_tracker.identity", "k1_tracker.cases"):
+        monkeypatch.setattr(f"{mod}.vault_cipher", lambda c=cipher: c)
+    return cipher

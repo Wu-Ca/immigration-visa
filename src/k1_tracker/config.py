@@ -24,3 +24,17 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+
+
+def harden_process() -> None:
+    """Owner-only files; keep upload temp files inside the private data directory."""
+    import os
+    import tempfile
+
+    os.umask(0o077)
+    settings.data_dir.mkdir(parents=True, exist_ok=True)
+    settings.data_dir.chmod(0o700)
+    tmp = settings.data_dir / "tmp"
+    tmp.mkdir(exist_ok=True)
+    tmp.chmod(0o700)
+    tempfile.tempdir = str(tmp)
