@@ -1,3 +1,4 @@
+import re
 from contextlib import asynccontextmanager
 from datetime import date
 from pathlib import Path
@@ -203,10 +204,12 @@ async def update_identity(request: Request):
         return identity.Person(
             family_name=(f.get(f"{prefix}_family") or "")[:80].strip(),
             given_name=(f.get(f"{prefix}_given") or "")[:80].strip(),
+            middle_name=(f.get(f"{prefix}_middle") or "")[:80].strip(),
             dob=dob.isoformat() if dob else "",
         )
 
-    identity.save(identity.Identity(petitioner=person("pet"), beneficiary=person("ben")))
+    terms = [t.strip()[:80] for t in re.split(r"[\n,;]+", str(f.get("extra_terms") or "")) if t.strip()][:40]
+    identity.save(identity.Identity(petitioner=person("pet"), beneficiary=person("ben"), extra_terms=terms))
     audit.log("identity_updated")
     return RedirectResponse("/", status_code=303)
 

@@ -8,16 +8,18 @@
 {% else %}
   <div class="banner">
     <strong>Nothing has been sent yet.</strong> If you continue, the text below leaves this computer and goes to
-    <strong>{{ host }}</strong>, which forwards it to <strong>{{ model }}</strong> (providers that retain or train on data are excluded).
-    About {{ prep.est_tokens }} tokens.
+    <strong>{{ host }}</strong> (OpenRouter), which routes it to <strong>{{ model }}</strong>. The request asks OpenRouter to use only
+    providers that declare they do not store or train on prompts. That is a request, not a guarantee, and OpenRouter itself receives the text.
+    About {{ prep.est_tokens }} tokens. The reply is saved on this computer, encrypted.
   </div>
   <h2>Personal information replaced before sending</h2>
   {% if prep.redactions %}
   <ul>{% for k, n in prep.redactions.items() %}<li>{{ k|replace('_',' ')|lower }}: {{ n }} item{{ 's' if n != 1 }}</li>{% endfor %}</ul>
   {% else %}<p>No identifiers were detected. Review the text below carefully before sending.</p>{% endif %}
   <p><small>Replaced locally: the names and birth dates you entered, SSN and A-number patterns, passport and ID numbers, phone numbers,
-  emails, street addresses and ZIP codes, and sensitive form fields. Scans can contain things the redactor cannot recognise;
-  read the text before you send. Filenames are never sent.</small></p>
+  emails, street addresses and ZIP codes, and sensitive form fields. Redaction is best effort. It can miss initials, transliterated or
+  letter-spaced names, foreign-format addresses, and anything unusual in a scan. <strong>Read the text below and cancel if you see anything personal.</strong>
+  Add words to always hide (cities, employers, relatives) in the names section of the main page. Filenames are never sent.</small></p>
   <h2>Exactly what will be sent</h2>
   {% for m in messages %}
     <h3>{{ m.role }}</h3>

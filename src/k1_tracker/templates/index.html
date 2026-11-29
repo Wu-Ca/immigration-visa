@@ -75,10 +75,14 @@
   <form method="post" action="/identity" class="grid">
     <label>Petitioner family name <input name="pet_family" maxlength="80" value="{{ ident.petitioner.family_name }}"></label>
     <label>Petitioner given name <input name="pet_given" maxlength="80" value="{{ ident.petitioner.given_name }}"></label>
+    <label>Petitioner middle name(s) <input name="pet_middle" maxlength="80" value="{{ ident.petitioner.middle_name }}"></label>
     <label>Petitioner date of birth <input type="date" name="pet_dob" value="{{ ident.petitioner.dob }}"></label>
     <label>Beneficiary family name <input name="ben_family" maxlength="80" value="{{ ident.beneficiary.family_name }}"></label>
     <label>Beneficiary given name <input name="ben_given" maxlength="80" value="{{ ident.beneficiary.given_name }}"></label>
+    <label>Beneficiary middle name(s) <input name="ben_middle" maxlength="80" value="{{ ident.beneficiary.middle_name }}"></label>
     <label>Beneficiary date of birth <input type="date" name="ben_dob" value="{{ ident.beneficiary.dob }}"></label>
+    <label>Other words to always hide before AI review (cities, employers, relatives' names; one per line)
+      <textarea name="extra_terms" rows="3" maxlength="2000">{{ ident.extra_terms|join('\n') }}</textarea></label>
     <button type="submit">Save</button>
   </form>
 </section>

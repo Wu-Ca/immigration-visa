@@ -16,7 +16,7 @@ from .redact import Redactor
 from .secrets import vault_cipher
 
 MAX_TEXT_CHARS = 24_000
-PREPARED_TTL = 900
+PREPARED_TTL = 600
 _prepared: dict[str, "Prepared"] = {}
 _lock = threading.Lock()
 
@@ -99,12 +99,14 @@ def _snippets(doc_type: str, reqs: list[dict], embed) -> list[dict]:
         return []
 
 
-_TAGS = re.compile(r"<(/?\s*(?:document|requirements|sources|case_facts|form_fields|text)\b)", re.IGNORECASE)
-
-
 def _neutralize(s: str) -> str:
-    """Stop untrusted text from opening or closing the prompt's own tags ('</document>' -> '< /document>')."""
-    return _TAGS.sub(lambda m: "< " + m.group(1), s)
+    """Defuse anything tag-shaped in untrusted text so it cannot open or close the prompt's own tags."""
+    return re.sub(r"<(?=[/A-Za-z!?])", "< ", s)
+
+
+def _json(obj) -> str:
+    """JSON for the prompt with '<' escaped, so keys and values can never form a tag."""
+    return json.dumps(obj, ensure_ascii=False).replace("<", "\\u003c")
 
 
 def prepare(doc_id: int, embed=None, now: float | None = None) -> Prepared:
@@ -115,19 +117,20 @@ def prepare(doc_id: int, embed=None, now: float | None = None) -> Prepared:
     if ex.error:
         raise llm.LLMError("This document could not be read, so there is nothing to review.")
     red = Redactor(identity.get())
-    text = red.text(ex.text)
-    truncated = len(text) > MAX_TEXT_CHARS
-    text = _neutralize(text[:MAX_TEXT_CHARS])
-    fields = {k: _neutralize(v) for k, v in red.fields(ex.fields).items()}
+    truncated = len(ex.text) > MAX_TEXT_CHARS
+    text = _neutralize(red.text(ex.text[:MAX_TEXT_CHARS]))   # cap first: bounds redaction time on huge scans
+    fields = red.fields(ex.fields)
     reqs = _requirements_for(doc["doc_type"])
     snips = _snippets(doc["doc_type"], reqs, embed)
 
-    req_block = "\n".join(f"- [{r['id']}] {r['title']}. {r.get('detail', '')} (source: {r['cite']['source']})" for r in reqs) or "(none specific)"
-    src_block = "\n\n".join(f"[{s['key']}] {s['title']} (retrieved {s['fetched_at'][:10]})\n{s['text'][:900]}" for s in snips) or "(none)"
+    req_block = _neutralize("\n".join(
+        f"- [{r['id']}] {r['title']}. {r.get('detail', '')} (source: {r['cite']['source']})" for r in reqs)) or "(none specific)"
+    src_block = _neutralize("\n\n".join(
+        f"[{s['key']}] {s['title']} (retrieved {s['fetched_at'][:10]})\n{s['text'][:900]}" for s in snips)) or "(none)"
     user = (
-        f"<case_facts>{json.dumps(_bool_facts(cases.get_facts()))}</case_facts>\n"
+        f"<case_facts>{_json(_bool_facts(cases.get_facts()))}</case_facts>\n"
         f"<document type=\"{doc['doc_type']}\" kind=\"{doc['kind']}\" pages=\"{ex.pages}\" truncated=\"{str(truncated).lower()}\">\n"
-        f"<form_fields>{json.dumps(fields, ensure_ascii=False)}</form_fields>\n<text>\n{text}\n</text>\n</document>\n"
+        f"<form_fields>{_json(fields)}</form_fields>\n<text>\n{text}\n</text>\n</document>\n"
         f"<requirements>\n{req_block}\n</requirements>\n<sources>\n{src_block}\n</sources>"
     )
     leaks = red.leaks(user)
@@ -155,9 +158,17 @@ def prepare(doc_id: int, embed=None, now: float | None = None) -> Prepared:
 
 
 def get_prepared(digest: str, now: float | None = None) -> Prepared | None:
+    """Peek without consuming (used by tests and the preview page)."""
     with _lock:
         p = _prepared.get(digest)
         return p if p and p.expires >= (now or time.time()) else None
+
+
+def _take_prepared(digest: str, now: float | None = None) -> Prepared | None:
+    """Atomically consume a prepared request: a token can be used once, even under concurrent POSTs."""
+    with _lock:
+        p = _prepared.pop(digest, None)
+    return p if p and p.expires >= (now or time.time()) else None
 
 
 def parse_reply(content: str, prep: Prepared) -> AIReview:
@@ -183,7 +194,7 @@ def parse_reply(content: str, prep: Prepared) -> AIReview:
 
 
 def send(digest: str, transport=None) -> AIReview:
-    prep = get_prepared(digest)
+    prep = _take_prepared(digest)   # consumed up front: after any failure a fresh preview is required
     if prep is None:
         raise llm.LLMError("This preview expired. Open the review again to see exactly what would be sent.")
     if llm.payload_hash(prep.body) != digest:  # defence in depth: the bytes sent are the bytes previewed
@@ -196,8 +207,6 @@ def send(digest: str, transport=None) -> AIReview:
     with connect() as conn:
         conn.execute("INSERT INTO llm_review (doc_id, model, payload_sha256, result_enc) VALUES (?,?,?,?)",
                      (prep.doc_id, review.model, digest, blob))
-    with _lock:
-        _prepared.pop(digest, None)
     return review
 
 

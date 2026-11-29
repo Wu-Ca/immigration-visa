@@ -17,11 +17,23 @@ class LLMError(RuntimeError):
     """A failure whose message is safe to show the user (never echoes the request)."""
 
 
+CANONICAL_BASE = "https://openrouter.ai/api/v1"
+
+
 def _check_endpoint() -> str:
-    u = urlparse(settings.openrouter_base_url)
-    if u.scheme != "https" or u.hostname not in ALLOWED_HOSTS or u.username or u.port not in (None, 443):
+    """Only the canonical OpenRouter endpoint is accepted; anything unusual in the setting is refused."""
+    raw = settings.openrouter_base_url
+    try:
+        u = urlparse(raw)
+        port = u.port
+    except ValueError as e:
+        raise LLMError("Refusing to send data: the configured API endpoint is not on the allowlist.") from e
+    ok = (u.scheme == "https" and (u.hostname or "").lower() in ALLOWED_HOSTS and port in (None, 443)
+          and not u.username and u.password is None and not u.query and not u.fragment
+          and u.path.rstrip("/") == "/api/v1")
+    if not ok:
         raise LLMError("Refusing to send data: the configured API endpoint is not on the allowlist.")
-    return settings.openrouter_base_url.rstrip("/")
+    return CANONICAL_BASE
 
 
 def payload_hash(body: dict) -> str:
@@ -50,7 +62,7 @@ def send(body: dict, purpose: str, transport: httpx.BaseTransport | None = None)
     size = len(json.dumps(body))
     audit.log("llm_request", f"purpose={purpose} model={body.get('model')} bytes={size} sha256={digest[:16]}")
     try:
-        with httpx.Client(timeout=TIMEOUT, follow_redirects=False, transport=transport) as c:
+        with httpx.Client(timeout=TIMEOUT, follow_redirects=False, trust_env=False, verify=True, transport=transport) as c:
             r = c.post(f"{base}/chat/completions", json=body,
                        headers={"Authorization": f"Bearer {key}", "X-Title": "k1-tracker-local"})
     except httpx.HTTPError as e:

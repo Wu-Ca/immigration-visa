@@ -12,12 +12,14 @@ from .secrets import vault_cipher
 class Person(BaseModel):
     family_name: str = ""
     given_name: str = ""
+    middle_name: str = ""
     dob: str = ""          # ISO date, or empty
 
 
 class Identity(BaseModel):
     petitioner: Person = Person()
     beneficiary: Person = Person()
+    extra_terms: list[str] = []        # anything else to always hide: city, employer, parents' names, ...
 
 
 def norm_name(s: str) -> str:
