@@ -101,6 +101,18 @@
       {% for f in d.findings %}<li class="sev-{{ f.severity }}"><strong>{{ f.severity|upper }}</strong> {{ f.message }}
         {% if f.cite %}<small>[{{ f.cite.ref }}]</small>{% endif %}</li>{% endfor %}
     </ul>
+    {% if d.ai %}
+    <div class="ai">
+      <h4>AI review <small>({{ d.ai.model }}, {{ d.ai.created_at }}) – can be wrong; verify against the official instructions</small></h4>
+      <p>{{ d.ai.summary }}</p>
+      <ul class="findings">
+        {% for f in d.ai.findings %}<li class="sev-{{ f.severity }}"><strong>{{ f.severity|upper }}</strong> {{ f.message }}
+          {% if f.quote %}<br><small>“{{ f.quote }}”</small>{% endif %}
+          {% if f.source %}<small>[source: {{ f.source }}]</small>{% endif %}</li>{% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+    <p><a href="/documents/{{ d.id }}/review">Run AI review…</a> (you will see exactly what is sent before anything leaves this computer)</p>
     <form method="post" action="/documents/{{ d.id }}/delete"><button type="submit">Delete this document</button></form>
   </article>
   {% endfor %}

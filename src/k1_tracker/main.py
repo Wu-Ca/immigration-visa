@@ -7,7 +7,7 @@ from fastapi import FastAPI, File, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
-from . import audit, cases, documents, engine, identity
+from . import audit, cases, documents, engine, identity, llm, review
 from .checks import DOC_TYPES
 from .config import harden_process, settings
 from .db import init_db
@@ -37,6 +37,7 @@ NOTICES = {
     "too_big": "That file is larger than the 25 MB limit.",
     "empty": "The file is empty.",
     "invalid": "That document type or role is not valid.",
+    "reviewed": "AI review saved below the document.",
 }
 UPLOAD_ERRORS = {"bad_type": "bad_type", "too_big": "too_big", "empty": "empty"}
 
@@ -117,7 +118,8 @@ def _date(v: str | None) -> date | None:
 def index(request: Request):
     facts = cases.get_facts()
     rules = engine.load_rules()
-    docs = [{**d, "findings": documents.findings_for(d)} for d in documents.list_documents()]
+    docs = [{**d, "findings": documents.findings_for(d), "ai": review.latest_review(d["id"])}
+            for d in documents.list_documents()]
     return templates.TemplateResponse(request, "index.html", {
         "docs": docs, "doc_types": DOC_TYPES, "ident": identity.get(),
         "notice": NOTICES.get(request.query_params.get("n", ""), ""),
@@ -161,6 +163,29 @@ def upload_document(
     except documents.UploadError as e:
         return RedirectResponse(f"/?n={UPLOAD_ERRORS.get(e.code, 'invalid')}", status_code=303)
     return RedirectResponse(f"/?n={'duplicate' if res['duplicate_of'] else 'uploaded'}", status_code=303)
+
+
+@app.get("/documents/{doc_id}/review", response_class=HTMLResponse)
+def review_preview(request: Request, doc_id: int):
+    """Step 1 of 2: show exactly what would leave this computer. Nothing is sent by this request."""
+    try:
+        prep = review.prepare(doc_id)
+    except llm.LLMError as e:
+        return templates.TemplateResponse(request, "review.html", {"error": str(e), "prep": None})
+    return templates.TemplateResponse(request, "review.html", {
+        "prep": prep, "error": None, "messages": prep.body["messages"], "host": "openrouter.ai",
+        "model": prep.body["model"],
+    })
+
+
+@app.post("/review/send")
+def review_send(request: Request, token: Annotated[str, Form()]):
+    """Step 2 of 2: send only the prepared payload whose hash the user saw."""
+    try:
+        review.send(token)
+    except llm.LLMError as e:
+        return templates.TemplateResponse(request, "review.html", {"error": str(e), "prep": None})
+    return RedirectResponse("/?n=reviewed", status_code=303)
 
 
 @app.post("/documents/{doc_id}/delete")

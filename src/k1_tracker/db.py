@@ -30,6 +30,14 @@ CREATE TABLE IF NOT EXISTS document (
     extract_enc BLOB,                           -- Fernet-encrypted JSON (text/fields hold PII)
     uploaded_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
+CREATE TABLE IF NOT EXISTS llm_review (
+    id INTEGER PRIMARY KEY,
+    doc_id INTEGER NOT NULL REFERENCES document(id) ON DELETE CASCADE,
+    model TEXT NOT NULL,
+    payload_sha256 TEXT NOT NULL,
+    result_enc BLOB NOT NULL,                   -- Fernet-encrypted JSON of the (restored) review
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
 CREATE TABLE IF NOT EXISTS identity (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     blob BLOB NOT NULL                          -- Fernet-encrypted JSON: names and dates of birth
