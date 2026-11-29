@@ -35,3 +35,28 @@ def test_audit_log_writes():
     audit.log("test_event", "x")
     with connect() as conn:
         assert conn.execute("SELECT event FROM audit_log").fetchone()["event"] == "test_event"
+
+
+def test_dashboard_roundtrip_and_validation():
+    from k1_tracker.main import app
+
+    with TestClient(app) as c:
+        r = c.post("/facts", data={
+            "petitioner_us_citizen": "yes", "i129f_filing_date": "2026-06-01",
+            "met_in_person_date": "2020-01-01", "meeting_exception": "bogus",
+            "prior_k_petitions": "abc", "admission_date": "not-a-date",
+        }, follow_redirects=True)
+        assert r.status_code == 200
+        assert "more than 2 years" in r.text           # engine finding rendered
+        assert "Evidence of petitioner" in r.text      # checklist rendered
+        from k1_tracker import cases
+        f = cases.get_facts()
+        assert f.meeting_exception == "none" and f.prior_k_petitions == 0 and f.admission_date is None
+
+
+def test_dashboard_escapes_html():
+    from k1_tracker.main import app
+
+    with TestClient(app) as c:
+        r = c.post("/facts", data={"meeting_exception": "<script>alert(1)</script>"}, follow_redirects=True)
+        assert "<script>alert(1)" not in r.text

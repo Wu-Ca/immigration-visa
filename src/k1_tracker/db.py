@@ -11,6 +11,12 @@ CREATE TABLE IF NOT EXISTS audit_log (
     event TEXT NOT NULL,
     detail TEXT NOT NULL DEFAULT ''
 );
+
+CREATE TABLE IF NOT EXISTS case_facts (
+    id INTEGER PRIMARY KEY CHECK (id = 1),   -- single-case app
+    facts_json TEXT NOT NULL,
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
 """
 
 

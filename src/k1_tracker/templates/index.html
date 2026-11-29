@@ -1,5 +1,85 @@
 {% extends "base.html" %}
+{% macro tri(name, label) %}
+<label>{{ label }}
+  <select name="{{ name }}">
+    {% set v = facts[name] %}
+    <option value="" {{ 'selected' if v is none }}>Unknown</option>
+    <option value="yes" {{ 'selected' if v is true }}>Yes</option>
+    <option value="no" {{ 'selected' if v is false }}>No</option>
+  </select>
+</label>
+{% endmacro %}
+{% macro dt(name, label) %}
+<label>{{ label }} <input type="date" name="{{ name }}" value="{{ facts[name] or '' }}"></label>
+{% endmacro %}
 {% block content %}
 <h1>K-1 Visa Tracker</h1>
-<p>Running locally. Case dashboard coming in the next phase.</p>
+
+<section aria-labelledby="f-find">
+  <h2 id="f-find">Findings</h2>
+  {% if not findings %}<p>Enter your case details below to see checks.</p>{% endif %}
+  <ul class="findings">
+  {% for f in findings %}
+    <li class="sev-{{ f.severity }}"><strong>{{ f.severity|upper }}</strong> {{ f.message }}
+      {% if f.cite %}<small>[{{ f.cite.ref }}]</small>{% endif %}</li>
+  {% endfor %}
+  </ul>
+  <p><small>"OK" means no problem was found by these checks. It is not an approval or a guarantee.</small></p>
+</section>
+
+<section aria-labelledby="f-dead">
+  <h2 id="f-dead">Deadlines</h2>
+  {% if not deadlines %}<p>Deadlines appear once you enter approval, visa, or admission dates.</p>{% endif %}
+  <ul>
+  {% for d in deadlines %}
+    <li class="dl-{{ d.status }}"><strong>{{ d.due }}</strong> {{ d.label }} ({{ d.status|replace('_',' ') }})
+      <br><small>{{ d.basis }} [{{ d.cite.ref }}]</small></li>
+  {% endfor %}
+  </ul>
+</section>
+
+<section aria-labelledby="f-case">
+  <h2 id="f-case">Your case details</h2>
+  <form method="post" action="/facts" class="grid">
+    {{ tri('petitioner_us_citizen', 'Petitioner is a U.S. citizen') }}
+    {{ tri('free_to_marry', 'Both of you are legally free to marry') }}
+    {{ tri('intends_marry_within_90_days', 'Both intend to marry within 90 days of entry') }}
+    {{ tri('petitioner_previously_married', 'Petitioner previously married') }}
+    {{ tri('beneficiary_previously_married', 'Fiancé(e) previously married') }}
+    {{ tri('names_differ_from_evidence', 'Anyone uses a different name than on the evidence') }}
+    {{ tri('used_imb', 'Met through an international marriage broker') }}
+    <label>Meeting exception claimed
+      <select name="meeting_exception">
+        {% for v, l in [('none','None'),('extreme_hardship','Extreme hardship'),('custom','Long-established custom')] %}
+        <option value="{{ v }}" {{ 'selected' if facts.meeting_exception == v }}>{{ l }}</option>{% endfor %}
+      </select></label>
+    <label>K petitions you filed for other people before
+      <input type="number" min="0" max="50" name="prior_k_petitions" value="{{ facts.prior_k_petitions }}"></label>
+    {{ dt('met_in_person_date', 'Last time you met in person') }}
+    {{ dt('last_approved_k_filing_date', 'Filing date of your last approved K petition') }}
+    {{ dt('i129f_filing_date', 'I-129F filing date') }}
+    {{ dt('i129f_approval_date', 'I-129F approval date') }}
+    {{ dt('visa_issue_date', 'K-1 visa issue date') }}
+    {{ dt('admission_date', 'Admission date (entered the U.S.)') }}
+    {{ dt('marriage_date', 'Marriage date') }}
+    {{ dt('i485_filing_date', 'I-485 filing date') }}
+    {{ dt('conditional_card_expiry', 'Conditional green card expiry') }}
+    <button type="submit">Save</button>
+  </form>
+</section>
+
+<section aria-labelledby="f-check">
+  <h2 id="f-check">Checklist</h2>
+  {% for s in stages %}{% if s['items'] %}
+  <h3>{{ s.title }}</h3>
+  <ul>
+    {% for r in s['items'] %}
+    <li>{{ r.title }}
+      {% if not r.verified %}<em class="unv">(unverified: confirm with the embassy)</em>{% endif %}
+      {% if r.applies == 'unknown' %}<em>(may apply, answer the questions above)</em>{% endif %}
+      {% if r.detail %}<br><small>{{ r.detail }}</small>{% endif %}
+    </li>{% endfor %}
+  </ul>
+  {% endif %}{% endfor %}
+</section>
 {% endblock %}

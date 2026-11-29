@@ -1,0 +1,142 @@
+# K-1 rules, version-controlled. Every rule cites a source in the knowledge base (kb/sources.yaml).
+# verified: true  -> text confirmed in a scraped official source (see `cite`).
+# verified: false -> commonly required but NOT confirmed in the ingested sources; the UI shows it as
+#                    "verify with the embassy / import the State Dept page".
+version: 1
+as_of_source_edition: "I-129F Instructions edition 01/20/25"
+
+stages:
+  - id: eligibility
+    title: Eligibility
+  - id: i129f
+    title: File Form I-129F with USCIS
+  - id: uscis_review
+    title: USCIS review, approval, and NVC transfer
+  - id: consular
+    title: Visa interview at the embassy or consulate
+  - id: entry
+    title: Travel and admission (CBP)
+  - id: marriage
+    title: Marry the petitioner within 90 days
+  - id: adjustment
+    title: Adjustment of status (Form I-485)
+  - id: conditions
+    title: Remove conditions (Form I-751), if conditional residence
+
+requirements:
+  - id: i129f.form
+    stage: i129f
+    title: Completed and signed Form I-129F (current edition)
+    detail: Use the current edition; unsigned or outdated forms can be rejected.
+    cite: {source: uscis-i129f-instructions, ref: "Filing instructions"}
+    verified: true
+  - id: i129f.fee
+    stage: i129f
+    title: Filing fee as listed on Form G-1055
+    detail: Fee amounts change; check Form G-1055 at filing time.
+    cite: {source: uscis-i129f-instructions, ref: "Filing Fee"}
+    verified: true
+  - id: i129f.citizenship
+    stage: i129f
+    title: Evidence of petitioner's U.S. citizenship
+    detail: Birth certificate, naturalization or citizenship certificate, FS-240, valid U.S. passport or passport card (5+ year validity), or consular statement.
+    doc_types: [us_citizenship_evidence]
+    cite: {source: uscis-i129f-instructions, ref: "Evidence item 3"}
+    verified: true
+  - id: i129f.photos
+    stage: i129f
+    title: One passport-style photo each of petitioner and beneficiary
+    detail: Color, 2x2 inches, taken within 30 days of filing, white or off-white background.
+    doc_types: [photo_petitioner, photo_beneficiary]
+    cite: {source: uscis-i129f-instructions, ref: "Evidence item 5"}
+    verified: true
+  - id: i129f.prior_marriage_end
+    stage: i129f
+    title: Proof that all previous marriages were legally terminated
+    detail: Divorce decree, annulment, or death certificate for each prior marriage of either party.
+    doc_types: [marriage_termination_evidence]
+    any_true: [petitioner_previously_married, beneficiary_previously_married]
+    cite: {source: uscis-i129f-instructions, ref: "Evidence item 4"}
+    verified: true
+  - id: i129f.name_change
+    stage: i129f
+    title: Legal name change documents
+    detail: Needed if either party uses a name different from the one on the supporting evidence.
+    doc_types: [name_change_evidence]
+    any_true: [names_differ_from_evidence]
+    cite: {source: uscis-i129f-instructions, ref: "Evidence item 6"}
+    verified: true
+  - id: i129f.intent
+    stage: i129f
+    title: Evidence of intent to marry within 90 days of entry
+    detail: For example, statements of intent signed by both of you, or other evidence of mutual intent.
+    doc_types: [intent_to_marry_evidence]
+    cite: {source: uscis-i129f-instructions, ref: "Evidence item 8.A"}
+    verified: true
+  - id: i129f.meeting
+    stage: i129f
+    title: Evidence you met in person within the 2 years before filing
+    detail: A written statement about how you met, airline tickets, passport stamps, or other proof. If claiming an exception (extreme hardship or long-established custom), supply evidence for that instead.
+    doc_types: [in_person_meeting_evidence]
+    cite: {source: ecfr-8cfr-214-2-k, ref: "214.2(k)(2)"}
+    verified: true
+  - id: i129f.imb_consent
+    stage: i129f
+    title: Signed consent form the international marriage broker obtained from the beneficiary
+    detail: Required when you met through an international marriage broker.
+    doc_types: [imb_consent]
+    any_true: [used_imb]
+    cite: {source: uscis-i129f-instructions, ref: "Items 55-61"}
+    verified: true
+
+  - id: consular.sworn_statement
+    stage: consular
+    title: Beneficiary's sworn statement of ability and intent to marry within 90 days of arrival
+    detail: Required by the consular officer.
+    cite: {source: ecfr-22cfr-41-81, ref: "41.81(a)(2)"}
+    verified: true
+  - id: consular.relationship
+    stage: consular
+    title: Proof of the relationship, brought to the visa interview
+    doc_types: [relationship_evidence]
+    cite: {source: uscis-k1-process-guide, ref: "Step 2"}
+    verified: true
+  - id: consular.medical
+    stage: consular
+    title: Proof of medical examination, brought to the visa interview
+    doc_types: [medical_exam]
+    cite: {source: uscis-k1-process-guide, ref: "Step 2"}
+    verified: true
+  - id: consular.ds160
+    stage: consular
+    title: DS-160 online visa application confirmation
+    detail: Not confirmed in the ingested sources. Check the embassy's instructions, or import the travel.state.gov K-1 page.
+    doc_types: [ds160_confirmation]
+    cite: {source: null, ref: "State Department page not ingested"}
+    verified: false
+  - id: consular.police
+    stage: consular
+    title: Police certificates and civil documents the embassy requests
+    detail: Requirements vary by country. Not confirmed in the ingested sources.
+    cite: {source: null, ref: "State Department page not ingested"}
+    verified: false
+  - id: consular.i134
+    stage: consular
+    title: Form I-134 Declaration of Financial Support, if the embassy requests it
+    detail: USCIS describes I-134 as proof of financial support for a temporary stay. Whether and how it applies to your embassy is not confirmed in the ingested sources.
+    doc_types: [i134]
+    cite: {source: uscis-i134-instructions, ref: "Purpose of Form I-134"}
+    verified: false
+
+  - id: adjustment.i485
+    stage: adjustment
+    title: File Form I-485 after the marriage
+    detail: USCIS says to file as soon as possible after marrying the petitioner.
+    cite: {source: uscis-k1-process-guide, ref: "Step 4"}
+    verified: true
+  - id: adjustment.marriage_cert
+    stage: adjustment
+    title: Marriage certificate
+    doc_types: [marriage_certificate]
+    cite: {source: ecfr-8cfr-214-2-k, ref: "214.2(k)(6)(ii)"}
+    verified: true
